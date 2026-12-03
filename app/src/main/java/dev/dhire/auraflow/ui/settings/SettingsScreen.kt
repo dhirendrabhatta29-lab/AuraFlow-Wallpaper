@@ -1,8 +1,11 @@
 package dev.dhire.auraflow.ui.settings
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.FilledTonalButton
@@ -34,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,6 +48,10 @@ import androidx.compose.ui.unit.dp
 import dev.dhire.auraflow.AuraFlowApp
 import dev.dhire.auraflow.domain.model.DiscCorner
 import dev.dhire.auraflow.domain.model.DiscStyle
+import dev.dhire.auraflow.domain.model.FallbackWallpaperMode
+import dev.dhire.auraflow.domain.model.LivingArtMode
+import dev.dhire.auraflow.domain.model.LyricFontWeight
+import dev.dhire.auraflow.domain.model.QsTileAction
 import dev.dhire.auraflow.domain.model.WallpaperSettings
 import dev.dhire.auraflow.wallpaper.AgslShaderEngine
 import dev.dhire.auraflow.wallpaper.LockscreenLyricsOverlayService
@@ -57,6 +66,13 @@ fun SettingsScreen(
     val context = LocalContext.current
     val app = remember { AuraFlowApp.from(context) }
     var cachedCount by remember { mutableIntStateOf(app.lyricsRepository.cachedCount()) }
+    var hasAudioPerm by remember { mutableStateOf(app.audioBeatEngine.hasAudioPermission()) }
+
+    val audioPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasAudioPerm = granted
+    }
 
     Column(
         modifier = Modifier
@@ -78,7 +94,7 @@ fun SettingsScreen(
             Text("Settings", style = MaterialTheme.typography.headlineMedium)
         }
 
-        SettingsCard(title = "Permissions") {
+        SettingsCard(title = "Permissions & Quick Tile") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -93,11 +109,41 @@ fun SettingsScreen(
                     )
                 }
                 FilledTonalButton(
-                    onClick = {
-                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                    }
+                    onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
                 ) {
                     Icon(Icons.Rounded.NotificationsActive, contentDescription = null)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Visualizer Audio Access", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (hasAudioPerm) "Granted — real-time bass beat pulse active"
+                        else "Optional — falls back to rhythm pulse without permission",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                FilledTonalButton(
+                    onClick = { audioPermLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+                ) {
+                    Icon(Icons.Rounded.GraphicEq, contentDescription = null)
+                }
+            }
+
+            Text("Quick Settings Tile Tap Action", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(QsTileAction.entries) { action ->
+                    FilterChip(
+                        selected = settings.qsTileAction == action,
+                        onClick = { onUpdateSettings { it.copy(qsTileAction = action) } },
+                        label = { Text(action.label) }
+                    )
                 }
             }
 
@@ -133,7 +179,61 @@ fun SettingsScreen(
             }
         }
 
-        // NEW: Toggleable Rotating Mini Album Art Disc
+        SettingsCard(title = "HD Artwork, Beat Pulse & Offline Fallback") {
+            ToggleRow(
+                title = "Auto HD Cover Lookup (iTunes / Deezer)",
+                checked = settings.enableHdArtworkLookup,
+                onChecked = { v -> onUpdateSettings { it.copy(enableHdArtworkLookup = v) } }
+            )
+            ToggleRow(
+                title = "Audio-Reactive Beat Pulse",
+                checked = settings.enableAudioReactive,
+                onChecked = { v -> onUpdateSettings { it.copy(enableAudioReactive = v) } }
+            )
+            if (settings.enableAudioReactive) {
+                Text("Beat Sensitivity (${(settings.audioBeatSensitivity * 100).toInt()}%)")
+                Slider(
+                    value = settings.audioBeatSensitivity,
+                    onValueChange = { v -> onUpdateSettings { it.copy(audioBeatSensitivity = v) } },
+                    valueRange = 0.2f..1.5f
+                )
+            }
+
+            Text("Offline / Blank Artwork Fallback", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(FallbackWallpaperMode.entries) { fb ->
+                    FilterChip(
+                        selected = settings.fallbackMode == fb,
+                        onClick = { onUpdateSettings { it.copy(fallbackMode = fb) } },
+                        label = { Text(fb.label) }
+                    )
+                }
+            }
+            ToggleRow(
+                title = "Preview Fallback Live Wallpaper",
+                checked = settings.forceFallbackPreview,
+                onChecked = { v -> onUpdateSettings { it.copy(forceFallbackPreview = v) } }
+            )
+        }
+
+        SettingsCard(title = "Living Art Generative Engine") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(LivingArtMode.entries) { mode ->
+                    FilterChip(
+                        selected = settings.livingArtMode == mode,
+                        onClick = { onUpdateSettings { it.copy(livingArtMode = mode) } },
+                        label = { Text(mode.label) }
+                    )
+                }
+            }
+            Text("Pattern Density / Grid (${(settings.livingArtDensity * 100).toInt()}%)")
+            Slider(
+                value = settings.livingArtDensity,
+                onValueChange = { v -> onUpdateSettings { it.copy(livingArtDensity = v) } },
+                valueRange = 0.20f..1.0f
+            )
+        }
+
         SettingsCard(title = "Rotating Mini Artwork") {
             ToggleRow(
                 title = "Enable Rotating Disc",
@@ -142,7 +242,6 @@ fun SettingsScreen(
             )
 
             if (settings.enableRotatingDisc) {
-                Text("Disc Style", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(DiscStyle.entries) { style ->
                         FilterChip(
@@ -152,8 +251,6 @@ fun SettingsScreen(
                         )
                     }
                 }
-
-                Text("Corner Position", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(DiscCorner.entries) { corner ->
                         FilterChip(
@@ -163,14 +260,12 @@ fun SettingsScreen(
                         )
                     }
                 }
-
                 Text("Disc Size (${(settings.discSizeScale * 100).toInt()}%)")
                 Slider(
                     value = settings.discSizeScale,
                     onValueChange = { v -> onUpdateSettings { it.copy(discSizeScale = v) } },
                     valueRange = 0.7f..1.4f
                 )
-
                 ToggleRow(
                     title = "Show on Home Screen",
                     checked = settings.discShowOnHome,
@@ -190,7 +285,6 @@ fun SettingsScreen(
                 checked = settings.separateLockscreenStyle,
                 onChecked = { v -> onUpdateSettings { it.copy(separateLockscreenStyle = v) } }
             )
-
             if (AgslShaderEngine.isSupported) {
                 ToggleRow(
                     title = "AGSL GPU Shaders (Android 13+)",
@@ -198,28 +292,24 @@ fun SettingsScreen(
                     onChecked = { v -> onUpdateSettings { it.copy(useAgslShaders = v) } }
                 )
             }
-
             Text("Liquid Glass Refraction (${(settings.liquidGlassIntensity * 100).toInt()}%)")
             Slider(
                 value = settings.liquidGlassIntensity,
                 onValueChange = { v -> onUpdateSettings { it.copy(liquidGlassIntensity = v) } },
                 valueRange = 0.0f..1.0f
             )
-
             Text("Paused Artwork Blur (${(settings.pausedBlurIntensity * 100).toInt()}%)")
             Slider(
                 value = settings.pausedBlurIntensity,
                 onValueChange = { v -> onUpdateSettings { it.copy(pausedBlurIntensity = v) } },
                 valueRange = 0.25f..1.0f
             )
-
             Text("Animation Tempo (${String.format("%.2fx", settings.animationSpeed)})")
             Slider(
                 value = settings.animationSpeed,
                 onValueChange = { v -> onUpdateSettings { it.copy(animationSpeed = v) } },
                 valueRange = 0.30f..1.60f
             )
-
             Text("Frame Rate Cap (${settings.targetFps} FPS)")
             Slider(
                 value = settings.targetFps.toFloat(),
@@ -246,6 +336,32 @@ fun SettingsScreen(
                 onChecked = { v -> onUpdateSettings { it.copy(showRomanization = v) } }
             )
 
+            Text("Lyric Font Size (${(settings.lyricsFontSizeScale * 100).toInt()}%)")
+            Slider(
+                value = settings.lyricsFontSizeScale,
+                onValueChange = { v -> onUpdateSettings { it.copy(lyricsFontSizeScale = v) } },
+                valueRange = 0.70f..1.45f
+            )
+
+            Text("Lyric Font Weight", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(LyricFontWeight.entries) { w ->
+                    FilterChip(
+                        selected = settings.lyricsFontWeight == w,
+                        onClick = { onUpdateSettings { it.copy(lyricsFontWeight = w) } },
+                        label = { Text(w.label) }
+                    )
+                }
+            }
+
+            val offsetSign = if (settings.lyricsOffsetMs > 0) "+" else ""
+            Text("Lyrics Sync Offset (${offsetSign}${settings.lyricsOffsetMs} ms)")
+            Slider(
+                value = settings.lyricsOffsetMs.toFloat(),
+                onValueChange = { v -> onUpdateSettings { it.copy(lyricsOffsetMs = (v.toInt() / 50) * 50) } },
+                valueRange = -1500f..1500f
+            )
+
             Text("Soft Scrim Feather (${(settings.lyricsBackdropSoftness * 100).toInt()}%)")
             Slider(
                 value = settings.lyricsBackdropSoftness,
@@ -260,36 +376,21 @@ fun SettingsScreen(
                 valueRange = 0.28f..0.86f
             )
 
-            ProviderToggle(
-                id = "better_lyrics",
-                label = "Better Lyrics (TTML / Word Sync)",
-                enabledList = settings.enabledProviders,
-                onToggle = { updated -> onUpdateSettings { it.copy(enabledProviders = updated) } }
-            )
-            ProviderToggle(
-                id = "lrclib",
-                label = "LRCLIB (Synced LRC)",
-                enabledList = settings.enabledProviders,
-                onToggle = { updated -> onUpdateSettings { it.copy(enabledProviders = updated) } }
-            )
-            ProviderToggle(
-                id = "netease",
-                label = "NetEase (LRC + Romanization)",
-                enabledList = settings.enabledProviders,
-                onToggle = { updated -> onUpdateSettings { it.copy(enabledProviders = updated) } }
-            )
-            ProviderToggle(
-                id = "kugou",
-                label = "Kugou (Fallback LRC)",
-                enabledList = settings.enabledProviders,
-                onToggle = { updated -> onUpdateSettings { it.copy(enabledProviders = updated) } }
-            )
-            ProviderToggle(
-                id = "lyriclib",
-                label = "LyricLib / Custom REST",
-                enabledList = settings.enabledProviders,
-                onToggle = { updated -> onUpdateSettings { it.copy(enabledProviders = updated) } }
-            )
+            ProviderToggle("better_lyrics", "Better Lyrics (TTML / Word Sync)", settings.enabledProviders) { u ->
+                onUpdateSettings { it.copy(enabledProviders = u) }
+            }
+            ProviderToggle("lrclib", "LRCLIB (Synced LRC)", settings.enabledProviders) { u ->
+                onUpdateSettings { it.copy(enabledProviders = u) }
+            }
+            ProviderToggle("netease", "NetEase (LRC + Romanization)", settings.enabledProviders) { u ->
+                onUpdateSettings { it.copy(enabledProviders = u) }
+            }
+            ProviderToggle("kugou", "Kugou (Fallback LRC)", settings.enabledProviders) { u ->
+                onUpdateSettings { it.copy(enabledProviders = u) }
+            }
+            ProviderToggle("lyriclib", "LyricLib / Custom REST", settings.enabledProviders) { u ->
+                onUpdateSettings { it.copy(enabledProviders = u) }
+            }
 
             OutlinedTextField(
                 value = settings.betterLyricsEndpoint,
@@ -298,7 +399,6 @@ fun SettingsScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-
             OutlinedTextField(
                 value = settings.customLyricLibEndpoint,
                 onValueChange = { url -> onUpdateSettings { it.copy(customLyricLibEndpoint = url) } },
@@ -312,19 +412,11 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Rounded.Layers, contentDescription = null)
                     Text("Cached Tracks: $cachedCount")
                 }
-                FilledTonalButton(
-                    onClick = {
-                        app.lyricsRepository.clearCache()
-                        cachedCount = 0
-                    }
-                ) {
+                FilledTonalButton(onClick = { app.lyricsRepository.clearCache(); cachedCount = 0 }) {
                     Icon(Icons.Rounded.DeleteOutline, contentDescription = "Clear Cache")
                 }
             }
@@ -333,24 +425,14 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsCard(
-    title: String,
-    content: @Composable () -> Unit
-) {
+private fun SettingsCard(title: String, content: @Composable () -> Unit) {
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(text = title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             content()
         }
     }

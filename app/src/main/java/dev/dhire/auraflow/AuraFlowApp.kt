@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import dev.dhire.auraflow.domain.repository.SettingsRepository
 import dev.dhire.auraflow.lyrics.LyricsRepository
+import dev.dhire.auraflow.media.AudioBeatEngine
+import dev.dhire.auraflow.media.HdArtworkFetcher
 import dev.dhire.auraflow.media.MediaStateStore
 
 class AuraFlowApp : Application() {
@@ -14,12 +16,18 @@ class AuraFlowApp : Application() {
         private set
     lateinit var lyricsRepository: LyricsRepository
         private set
+    lateinit var hdArtworkFetcher: HdArtworkFetcher
+        private set
+    lateinit var audioBeatEngine: AudioBeatEngine
+        private set
 
     override fun onCreate() {
         super.onCreate()
         settingsRepository = SettingsRepository(this)
         mediaStore = MediaStateStore(this)
         lyricsRepository = LyricsRepository(this, settingsRepository, mediaStore)
+        hdArtworkFetcher = HdArtworkFetcher(this)
+        audioBeatEngine = AudioBeatEngine(this)
     }
 
     companion object {

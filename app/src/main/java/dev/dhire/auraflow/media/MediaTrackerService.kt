@@ -142,6 +142,19 @@ class MediaTrackerService : NotificationListenerService() {
                 app.lyricsRepository.fetchAndPublish(track)
             }
         }
+
+        // Automatically fetch crisp 1000px HD album art when thumbnail is low-res or missing
+        val needsHd = artwork == null || artwork.width < 450 || artwork.height < 450
+        if (needsHd && app.settingsRepository.settings.value.enableHdArtworkLookup &&
+            app.mediaStore.shouldAttemptHdArtwork(track)
+        ) {
+            scope.launch {
+                val hd = app.hdArtworkFetcher.fetchHdArtwork(track)
+                if (hd != null) {
+                    app.mediaStore.upgradeArtworkToHd(track.cacheKey, hd)
+                }
+            }
+        }
     }
 
     companion object {

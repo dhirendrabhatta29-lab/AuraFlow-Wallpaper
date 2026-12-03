@@ -20,11 +20,6 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 
-/**
- * Single source of truth shared between MediaTrackerService, WallpaperService,
- * Lockscreen Overlay, and the Compose UI. Persists the last played track & album artwork
- * so paused/rebooted states immediately show the blurred last-played artwork.
- */
 class MediaStateStore(private val appContext: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -41,6 +36,7 @@ class MediaStateStore(private val appContext: Context) {
     val lyricsStatus: StateFlow<String> = _lyricsStatus.asStateFlow()
 
     private var lastFetchedKey: String = ""
+    private var lastHdAttemptKey: String = ""
 
     fun onMediaUpdate(
         track: TrackInfo,
@@ -50,9 +46,20 @@ class MediaStateStore(private val appContext: Context) {
         artwork: Bitmap?
     ) {
         val current = _playback.value
-        val normalizedArt = artwork?.let { ArtworkPaletteExtractor.normalizeArtwork(it) }
-            ?: current.artwork
-        val palette = if (artwork != null) {
+        val sameTrack = track.isValid && track.cacheKey == current.track.cacheKey
+
+        // Keep already-upgraded HD cover if same track is merely updating play/pause state
+        val normalizedArt = when {
+            sameTrack && current.isHdArtwork && current.artwork != null -> current.artwork
+            artwork != null -> ArtworkPaletteExtractor.normalizeArtwork(artwork, maxDimension = 1000)
+            sameTrack -> current.artwork
+            else -> null
+        }
+
+        val isAlreadyHd = (sameTrack && current.isHdArtwork) ||
+            (normalizedArt != null && normalizedArt.width >= 500 && normalizedArt.height >= 500)
+
+        val palette = if (normalizedArt != null && normalizedArt !== current.artwork) {
             ArtworkPaletteExtractor.extract(normalizedArt)
         } else {
             current.palette
@@ -66,13 +73,36 @@ class MediaStateStore(private val appContext: Context) {
             positionUpdateElapsedRealtime = SystemClock.elapsedRealtime(),
             artwork = normalizedArt,
             palette = palette,
-            isDemo = false
+            isDemo = false,
+            isHdArtwork = isAlreadyHd
         )
         _playback.value = updated
 
         if (track.isValid) {
             persistAsync(updated)
         }
+    }
+
+    fun upgradeArtworkToHd(trackKey: String, hdBitmap: Bitmap) {
+        val current = _playback.value
+        if (current.track.cacheKey != trackKey) return
+        val palette = ArtworkPaletteExtractor.extract(hdBitmap)
+        val updated = current.copy(
+            artwork = hdBitmap,
+            palette = palette,
+            isHdArtwork = true
+        )
+        _playback.value = updated
+        persistAsync(updated)
+    }
+
+    fun shouldAttemptHdArtwork(track: TrackInfo): Boolean {
+        val cur = _playback.value
+        if (!track.isValid) return false
+        if (cur.track.cacheKey == track.cacheKey && cur.isHdArtwork) return false
+        if (track.cacheKey == lastHdAttemptKey) return false
+        lastHdAttemptKey = track.cacheKey
+        return true
     }
 
     fun onPlaybackStopped() {
@@ -173,7 +203,8 @@ class MediaStateStore(private val appContext: Context) {
                 isPlaying = false,
                 artwork = art,
                 palette = ArtworkPaletteExtractor.extract(art),
-                isDemo = false
+                isDemo = false,
+                isHdArtwork = art.width >= 500
             )
         }
 

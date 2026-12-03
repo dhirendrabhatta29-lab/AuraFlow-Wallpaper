@@ -11,12 +11,63 @@ enum class WallpaperStyle(
 ) {
     BLUR("blur", "Blur", "Frosted depth"),
     GRADIENT("gradient", "Gradient", "AGSL fluid mesh"),
-    ANIMATING_ARTWORK("animating_artwork", "Living Art", "Shader flow"),
-    CENTER_ARTWORK_BLUR("center_blur", "Center Fade", "Liquid glass");
+    ANIMATING_ARTWORK("animating_artwork", "Living Art", "Generative art"),
+    CENTER_ARTWORK_BLUR("center_blur", "Center Fade", "Liquid glass"),
+    AURORA_RIBBONS("aurora", "Aurora", "Northern curtains"),
+    EDITORIAL_POSTER("editorial", "Editorial", "Swiss cover"),
+    RETRO_CRT("retro_crt", "Retro CRT", "Phosphor glow");
 
     companion object {
         fun fromId(id: String?): WallpaperStyle =
             entries.firstOrNull { it.id == id } ?: CENTER_ARTWORK_BLUR
+    }
+}
+
+enum class LivingArtMode(val id: String, val label: String) {
+    PIXEL_RIPPLES("pixel_ripples", "Pixel Ripples"),
+    VORONOI_GLASS("voronoi_glass", "Voronoi Glass"),
+    HALFTONE_WAVE("halftone_wave", "Halftone Pulse"),
+    CHROMATIC_SILK("chromatic_silk", "Chromatic Silk"),
+    FLUID_LAVA("fluid_lava", "Fluid Lava");
+
+    companion object {
+        fun fromId(id: String?): LivingArtMode =
+            entries.firstOrNull { it.id == id } ?: PIXEL_RIPPLES
+    }
+}
+
+enum class FallbackWallpaperMode(val id: String, val label: String) {
+    TIME_OF_DAY_SKY("sky", "Time-of-Day Sky"),
+    EXPRESSIVE_MESH("mesh", "Expressive Mesh"),
+    STARFIELD_DRIFT("stars", "Starfield Drift"),
+    TOPO_CONTOURS("topo", "Topo Contours");
+
+    companion object {
+        fun fromId(id: String?): FallbackWallpaperMode =
+            entries.firstOrNull { it.id == id } ?: TIME_OF_DAY_SKY
+    }
+}
+
+enum class LyricFontWeight(val id: String, val label: String, val weightValue: Int) {
+    LIGHT("light", "Light", 300),
+    REGULAR("regular", "Regular", 400),
+    MEDIUM("medium", "Medium", 500),
+    BOLD("bold", "Bold", 700);
+
+    companion object {
+        fun fromId(id: String?): LyricFontWeight =
+            entries.firstOrNull { it.id == id } ?: BOLD
+    }
+}
+
+enum class QsTileAction(val id: String, val label: String) {
+    CYCLE_STYLE("cycle_style", "Cycle Style"),
+    TOGGLE_LYRICS("toggle_lyrics", "Toggle Lyrics"),
+    TOGGLE_PAUSE_BLUR("toggle_pause_blur", "Force Calm Blur");
+
+    companion object {
+        fun fromId(id: String?): QsTileAction =
+            entries.firstOrNull { it.id == id } ?: CYCLE_STYLE
     }
 }
 
@@ -73,7 +124,8 @@ data class PlaybackSnapshot(
     val positionUpdateElapsedRealtime: Long = SystemClock.elapsedRealtime(),
     val artwork: Bitmap? = null,
     val palette: PaletteColors = PaletteColors(),
-    val isDemo: Boolean = false
+    val isDemo: Boolean = false,
+    val isHdArtwork: Boolean = false
 ) {
     fun estimatedPositionMs(nowElapsedRealtime: Long = SystemClock.elapsedRealtime()): Long {
         if (!isPlaying) return positionMs.coerceAtLeast(0L)
@@ -108,27 +160,41 @@ data class LyricPayload(
 )
 
 data class WallpaperSettings(
-    val style: WallpaperStyle = WallpaperStyle.GRADIENT,
+    val style: WallpaperStyle = WallpaperStyle.ANIMATING_ARTWORK,
+    val livingArtMode: LivingArtMode = LivingArtMode.PIXEL_RIPPLES,
+    val livingArtDensity: Float = 0.55f,
     val separateLockscreenStyle: Boolean = true,
     val lockscreenStyle: WallpaperStyle = WallpaperStyle.CENTER_ARTWORK_BLUR,
-    val brightness: Float = 0.85f,                 // 0.20f .. 1.15f
-    val pausedBlurIntensity: Float = 0.78f,        // 0.25f .. 1.0f
-    val animationSpeed: Float = 0.85f,             // 0.30f .. 1.6f
-    val targetFps: Int = 45,                       // 24 .. 60
+    val brightness: Float = 0.85f,
+    val pausedBlurIntensity: Float = 0.78f,
+    val forceCalmBlur: Boolean = false,
+    val animationSpeed: Float = 0.85f,
+    val targetFps: Int = 45,
     val useAgslShaders: Boolean = true,
-    val liquidGlassIntensity: Float = 0.72f,       // 0.0f .. 1.0f
+    val liquidGlassIntensity: Float = 0.72f,
+    // v0.7 HD Artwork + Audio Reactive + Offline Fallback + QS Tile
+    val enableHdArtworkLookup: Boolean = true,
+    val enableAudioReactive: Boolean = true,
+    val audioBeatSensitivity: Float = 0.75f,
+    val fallbackMode: FallbackWallpaperMode = FallbackWallpaperMode.TIME_OF_DAY_SKY,
+    val forceFallbackPreview: Boolean = false,
+    val qsTileAction: QsTileAction = QsTileAction.CYCLE_STYLE,
+    // Lockscreen Lyrics + Font & Timing Controls
     val enableLockscreenLyrics: Boolean = true,
     val enableOverlayFallback: Boolean = false,
-    val lyricsBackdropDarkness: Float = 0.34f,     // 0.0f .. 0.75f (borderless soft gradient band)
-    val lyricsBackdropSoftness: Float = 0.75f,     // 0.2f .. 1.0f
-    val lyricsVerticalAnchor: Float = 0.72f,       // 0.28f .. 0.86f
+    val lyricsBackdropDarkness: Float = 0.34f,
+    val lyricsBackdropSoftness: Float = 0.75f,
+    val lyricsVerticalAnchor: Float = 0.72f,
+    val lyricsFontSizeScale: Float = 1.0f,         // 0.70f .. 1.45f
+    val lyricsFontWeight: LyricFontWeight = LyricFontWeight.BOLD,
+    val lyricsOffsetMs: Int = 0,                   // -1500 .. +1500 ms
     val showWordKaraoke: Boolean = true,
     val showRomanization: Boolean = true,
-    // Rotating mini album-art disc (toggleable)
+    // Rotating Mini Disc
     val enableRotatingDisc: Boolean = true,
     val discStyle: DiscStyle = DiscStyle.VINYL_RECORD,
     val discCorner: DiscCorner = DiscCorner.BOTTOM_LEFT,
-    val discSizeScale: Float = 1.0f,               // 0.7f .. 1.4f
+    val discSizeScale: Float = 1.0f,
     val discShowOnHome: Boolean = true,
     val discShowOnLockscreen: Boolean = false,
     val enabledProviders: List<String> = listOf("better_lyrics", "lrclib", "netease", "kugou", "lyriclib"),

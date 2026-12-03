@@ -3,6 +3,7 @@ package dev.dhire.auraflow.ui.home
 import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -38,15 +39,19 @@ import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +74,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.dhire.auraflow.AuraFlowApp
+import dev.dhire.auraflow.domain.model.LivingArtMode
 import dev.dhire.auraflow.domain.model.LyricPayload
 import dev.dhire.auraflow.domain.model.PlaybackSnapshot
 import dev.dhire.auraflow.domain.model.WallpaperSettings
@@ -116,7 +122,7 @@ fun HomeScreen(
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -131,7 +137,8 @@ fun HomeScreen(
                 )
                 Text(
                     text = if (snapshot.track.isValid) {
-                        "${snapshot.track.title} · ${snapshot.track.artist}"
+                        val hdTag = if (snapshot.isHdArtwork) " · HD" else ""
+                        "${snapshot.track.title} · ${snapshot.track.artist}$hdTag"
                     } else "Waiting for music",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -149,10 +156,7 @@ fun HomeScreen(
                             }
                         }
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh Lyrics"
-                        )
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh Lyrics")
                     }
                 }
 
@@ -171,10 +175,7 @@ fun HomeScreen(
                 }
 
                 FilledTonalIconButton(onClick = onOpenSettings) {
-                    Icon(
-                        imageVector = Icons.Rounded.Settings,
-                        contentDescription = "Settings"
-                    )
+                    Icon(Icons.Rounded.Settings, contentDescription = "Settings")
                 }
             }
         }
@@ -307,6 +308,21 @@ fun HomeScreen(
             }
         }
 
+        AnimatedVisibility(visible = displayedStyle == WallpaperStyle.ANIMATING_ARTWORK) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(LivingArtMode.entries) { mode ->
+                    FilterChip(
+                        selected = settings.livingArtMode == mode,
+                        onClick = { onUpdateSettings { it.copy(livingArtMode = mode) } },
+                        label = { Text(mode.label) }
+                    )
+                }
+            }
+        }
+
         Surface(
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.secondaryContainer,
@@ -360,6 +376,9 @@ private fun StyleChip(
         WallpaperStyle.GRADIENT -> Icons.Rounded.Gradient
         WallpaperStyle.ANIMATING_ARTWORK -> Icons.Rounded.AutoAwesome
         WallpaperStyle.CENTER_ARTWORK_BLUR -> Icons.Rounded.CenterFocusStrong
+        WallpaperStyle.AURORA_RIBBONS -> Icons.Rounded.Waves
+        WallpaperStyle.EDITORIAL_POSTER -> Icons.Rounded.Newspaper
+        WallpaperStyle.RETRO_CRT -> Icons.Rounded.Tv
     }
 
     Row(

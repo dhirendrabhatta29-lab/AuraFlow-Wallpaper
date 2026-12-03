@@ -7,6 +7,8 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.Build
+import dev.dhire.auraflow.domain.model.LyricFontWeight
 import dev.dhire.auraflow.domain.model.LyricLine
 import dev.dhire.auraflow.domain.model.LyricPayload
 import dev.dhire.auraflow.domain.model.LyricWord
@@ -14,21 +16,13 @@ import dev.dhire.auraflow.domain.model.WallpaperSettings
 import kotlin.math.exp
 import kotlin.math.min
 
-/**
- * Clean, Metrolist-inspired floating lyrics renderer:
- * - Zero box, zero border, zero oval container.
- * - Single active line focus (cleanly centered & wrapped) with smooth upward float on change.
- * - Per-word smooth horizontal light sweep from soft translucent grey -> crisp glowing white.
- * - Seamless edge-to-edge soft vertical gradient scrim behind the text when darkness > 0.
- */
 class LockscreenLyricsRenderer {
 
     private var lastActiveIdx = -1
     private var lineEnterProgress = 1f
+    private var cachedWeight: LyricFontWeight? = null
 
-    private val wordPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-    }
+    private val wordPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private val secondaryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(185, 225, 232, 255)
@@ -59,8 +53,11 @@ class LockscreenLyricsRenderer {
         if (!settings.enableLockscreenLyrics || lyrics == null || lyrics.lines.isEmpty()) return
         if (alphaMultiplier <= 0.01f) return
 
+        // Apply user ±ms sync offset
+        val adjustedPosMs = (positionMs + settings.lyricsOffsetMs).coerceAtLeast(0L)
+
         val lines = lyrics.lines
-        val activeIdx = findActiveLineIndex(lines, positionMs)
+        val activeIdx = findActiveLineIndex(lines, adjustedPosMs)
         val line = lines[activeIdx]
         if (line.text.isBlank()) return
 
@@ -73,13 +70,23 @@ class LockscreenLyricsRenderer {
             if (lineEnterProgress > 0.992f) lineEnterProgress = 1f
         }
 
+        if (cachedWeight != settings.lyricsFontWeight) {
+            cachedWeight = settings.lyricsFontWeight
+            wordPaint.typeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                Typeface.create(Typeface.SANS_SERIF, settings.lyricsFontWeight.weightValue, false)
+            } else {
+                val style = if (settings.lyricsFontWeight == LyricFontWeight.BOLD) Typeface.BOLD else Typeface.NORMAL
+                Typeface.create(Typeface.SANS_SERIF, style)
+            }
+        }
+
         val anchorY = height * settings.lyricsVerticalAnchor.coerceIn(0.28f, 0.86f)
-        val fontSize = (min(width, height) * 0.047f).coerceIn(26f, 56f)
+        val fontSize = (min(width, height) * 0.047f * settings.lyricsFontSizeScale.coerceIn(0.70f, 1.45f))
+            .coerceIn(20f, 76f)
         wordPaint.textSize = fontSize
         val spaceW = wordPaint.measureText(" ")
         val maxLineW = width * 0.84f
 
-        // 1. Seamless, borderless, edge-to-edge soft vertical gradient scrim (no box, no oval!)
         val darkness = settings.lyricsBackdropDarkness.coerceIn(0f, 0.75f) * alphaMultiplier
         if (darkness > 0.01f) {
             val bandHalfH = height * (0.10f + settings.lyricsBackdropSoftness * 0.08f)
@@ -103,7 +110,6 @@ class LockscreenLyricsRenderer {
             scrimPaint.shader = null
         }
 
-        // 2. Build word timing list (real word timestamps OR smooth Metrolist-style synthesized word timings)
         val timedWords = buildTimedWords(line)
         val tokens = timedWords.map { w ->
             WordToken(
@@ -114,7 +120,6 @@ class LockscreenLyricsRenderer {
             )
         }
 
-        // 3. Wrap tokens cleanly into centered visual rows (never overlapping!)
         val rows = mutableListOf<MutableList<WordToken>>()
         var currentRow = mutableListOf<WordToken>()
         var currentRowW = 0f
@@ -136,12 +141,10 @@ class LockscreenLyricsRenderer {
         val rowHeight = (fm.descent - fm.ascent) * 1.24f
         val totalTextH = rows.size * rowHeight
 
-        // Smooth Metrolist entry animation: gentle fade + slight upward float
         val enterAlpha = (lineEnterProgress * alphaMultiplier).coerceIn(0f, 1f)
         val floatOffsetY = (1f - lineEnterProgress) * (fontSize * 0.42f)
         val startBaselineY = anchorY - (totalTextH * 0.5f) - fm.ascent + floatOffsetY
 
-        // Soft ambient text drop shadow for legibility on bright art
         val shadowAlpha = (enterAlpha * 145f).toInt().coerceIn(0, 160)
         wordPaint.setShadowLayer(fontSize * 0.24f, 0f, 2f, Color.argb(shadowAlpha, 0, 0, 0))
 
@@ -160,7 +163,7 @@ class LockscreenLyricsRenderer {
                     1f
                 } else {
                     val dur = (tok.endMs - tok.startMs).coerceAtLeast(120L)
-                    ((positionMs - tok.startMs).toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+                    ((adjustedPosMs - tok.startMs).toFloat() / dur.toFloat()).coerceIn(0f, 1f)
                 }
 
                 when {
@@ -175,7 +178,6 @@ class LockscreenLyricsRenderer {
                         canvas.drawText(tok.text, cursorX, baselineY, wordPaint)
                     }
                     else -> {
-                        // Smooth feathered horizontal fill across the active word (Metrolist style)
                         val feather = (tok.width * 0.24f).coerceAtLeast(10f)
                         val sweepX = cursorX + tok.width * wordProgress
                         val x0 = (sweepX - feather * 0.5f).coerceAtLeast(cursorX)
@@ -185,7 +187,6 @@ class LockscreenLyricsRenderer {
                             brightColor, dimColor,
                             Shader.TileMode.CLAMP
                         )
-                        // Subtle gentle lift on active word
                         val liftY = -2.5f * kotlin.math.sin(wordProgress * Math.PI).toFloat()
                         canvas.drawText(tok.text, cursorX, baselineY + liftY, wordPaint)
                         wordPaint.shader = null
@@ -197,7 +198,6 @@ class LockscreenLyricsRenderer {
 
         wordPaint.clearShadowLayer()
 
-        // 4. Optional Romanization / secondary translation line softly beneath
         val sub = if (settings.showRomanization) line.secondaryText else null
         if (!sub.isNullOrBlank()) {
             secondaryPaint.textSize = fontSize * 0.58f

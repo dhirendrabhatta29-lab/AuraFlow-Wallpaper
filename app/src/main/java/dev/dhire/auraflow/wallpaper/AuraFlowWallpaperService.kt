@@ -31,6 +31,7 @@ class AuraFlowWallpaperService : WallpaperService() {
 
         private var isVisibleSurface = false
         private var lastFrameMs = SystemClock.uptimeMillis()
+        private var phaseClock = 0f
 
         private val frameRunnable = object : Runnable {
             override fun run() {
@@ -40,19 +41,14 @@ class AuraFlowWallpaperService : WallpaperService() {
 
         override fun onCreate(surfaceHolder: SurfaceHolder?) {
             super.onCreate(surfaceHolder)
-            scope.launch {
-                app.mediaStore.playback.collectLatest { wakeLoop() }
-            }
-            scope.launch {
-                app.mediaStore.lyrics.collectLatest { wakeLoop() }
-            }
-            scope.launch {
-                app.settingsRepository.settings.collectLatest { wakeLoop() }
-            }
+            scope.launch { app.mediaStore.playback.collectLatest { syncAudioAndWake() } }
+            scope.launch { app.mediaStore.lyrics.collectLatest { wakeLoop() } }
+            scope.launch { app.settingsRepository.settings.collectLatest { syncAudioAndWake() } }
         }
 
         override fun onVisibilityChanged(visible: Boolean) {
             isVisibleSurface = visible
+            syncAudioAndWake()
             if (visible) {
                 lastFrameMs = SystemClock.uptimeMillis()
                 wakeLoop()
@@ -67,9 +63,17 @@ class AuraFlowWallpaperService : WallpaperService() {
         }
 
         override fun onDestroy() {
+            app.audioBeatEngine.setActive(false)
             handler.removeCallbacks(frameRunnable)
             scope.cancel()
             super.onDestroy()
+        }
+
+        private fun syncAudioAndWake() {
+            val s = app.settingsRepository.settings.value
+            val playing = app.mediaStore.playback.value.isPlaying && !s.forceCalmBlur
+            app.audioBeatEngine.setActive(isVisibleSurface && playing && s.enableAudioReactive)
+            wakeLoop()
         }
 
         private fun wakeLoop() {
@@ -84,11 +88,20 @@ class AuraFlowWallpaperService : WallpaperService() {
             val now = SystemClock.uptimeMillis()
             val dt = ((now - lastFrameMs) / 1000f).coerceIn(0.004f, 0.1f)
             lastFrameMs = now
+            phaseClock += dt
 
             val settings = app.settingsRepository.settings.value
             val snapshot = app.mediaStore.playback.value
             val lyrics = app.mediaStore.lyrics.value
             val isLockscreen = keyguardManager?.isKeyguardLocked == true || isPreview
+
+            val beatEnergy = app.audioBeatEngine.sampleBeat(
+                isPlaying = snapshot.isPlaying && !settings.forceCalmBlur,
+                enabled = settings.enableAudioReactive,
+                sensitivity = settings.audioBeatSensitivity,
+                phaseSec = phaseClock,
+                dtSec = dt
+            )
 
             var keepRunning = false
             val canvas = runCatching { holder.lockHardwareCanvas() }.getOrNull()
@@ -104,7 +117,8 @@ class AuraFlowWallpaperService : WallpaperService() {
                         lyrics = lyrics,
                         settings = settings,
                         isLockscreen = isLockscreen,
-                        dtSeconds = dt
+                        dtSeconds = dt,
+                        beatEnergy = beatEnergy
                     )
                 } finally {
                     runCatching { holder.unlockCanvasAndPost(canvas) }

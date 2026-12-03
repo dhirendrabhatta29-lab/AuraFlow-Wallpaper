@@ -12,8 +12,8 @@ android {
         applicationId = "dev.dhire.auraflow"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-alpha"
+        versionCode = 5
+        versionName = providers.exec { commandLine("git", "describe", "--tags", "--always") }.standardOutput.asText.get().trim().removePrefix("v").ifEmpty { "0.5.0" }
 
         vectorDrawables {
             useSupportLibrary = true
@@ -31,7 +31,6 @@ android {
         }
         debug {
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
         }
     }
 
