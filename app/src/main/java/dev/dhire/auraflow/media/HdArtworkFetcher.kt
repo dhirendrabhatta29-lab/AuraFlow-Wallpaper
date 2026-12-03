@@ -68,7 +68,7 @@ class HdArtworkFetcher(context: Context) {
     }
 
     private fun findDeezerArtUrl(track: TrackInfo): String? {
-        val query = "artist:"${track.artist}" track:"${track.title}"".trim()
+        val query = """artist:"${track.artist}" track:"${track.title}"""".trim()
         val url = "https://api.deezer.com/search".toHttpUrlOrNull()?.newBuilder()
             ?.addQueryParameter("q", query)
             ?.addQueryParameter("limit", "3")
@@ -87,7 +87,7 @@ class HdArtworkFetcher(context: Context) {
     }
 
     private fun findMusicBrainzArtUrl(track: TrackInfo): String? {
-        val q = "recording:"${track.title}" AND artist:"${track.artist}""
+        val q = """recording:"${track.title}" AND artist:"${track.artist}""""
         val url = "https://musicbrainz.org/ws/2/recording/".toHttpUrlOrNull()?.newBuilder()
             ?.addQueryParameter("query", q)
             ?.addQueryParameter("fmt", "json")
