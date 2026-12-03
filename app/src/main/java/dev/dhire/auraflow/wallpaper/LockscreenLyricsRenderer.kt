@@ -13,6 +13,7 @@ import dev.dhire.auraflow.domain.model.LyricLine
 import dev.dhire.auraflow.domain.model.LyricPayload
 import dev.dhire.auraflow.domain.model.LyricWord
 import dev.dhire.auraflow.domain.model.WallpaperSettings
+import java.io.File
 import kotlin.math.exp
 import kotlin.math.min
 
@@ -21,23 +22,17 @@ class LockscreenLyricsRenderer {
     private var lastActiveIdx = -1
     private var lineEnterProgress = 1f
     private var cachedWeight: LyricFontWeight? = null
+    private var cachedCustomFontPath: String = ""
 
     private val wordPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-
     private val secondaryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(185, 225, 232, 255)
         typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         textAlign = Paint.Align.CENTER
     }
-
     private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-    private data class WordToken(
-        val text: String,
-        val startMs: Long,
-        val endMs: Long,
-        val width: Float
-    )
+    private data class WordToken(val text: String, val startMs: Long, val endMs: Long, val width: Float)
 
     fun draw(
         canvas: Canvas,
@@ -53,9 +48,7 @@ class LockscreenLyricsRenderer {
         if (!settings.enableLockscreenLyrics || lyrics == null || lyrics.lines.isEmpty()) return
         if (alphaMultiplier <= 0.01f) return
 
-        // Apply user ±ms sync offset
         val adjustedPosMs = (positionMs + settings.lyricsOffsetMs).coerceAtLeast(0L)
-
         val lines = lyrics.lines
         val activeIdx = findActiveLineIndex(lines, adjustedPosMs)
         val line = lines[activeIdx]
@@ -70,9 +63,16 @@ class LockscreenLyricsRenderer {
             if (lineEnterProgress > 0.992f) lineEnterProgress = 1f
         }
 
-        if (cachedWeight != settings.lyricsFontWeight) {
+        // Load custom .ttf / .otf font if selected, otherwise apply system font weight
+        if (cachedCustomFontPath != settings.customLyricFontPath || cachedWeight != settings.lyricsFontWeight) {
+            cachedCustomFontPath = settings.customLyricFontPath
             cachedWeight = settings.lyricsFontWeight
-            wordPaint.typeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val customFile = if (cachedCustomFontPath.isNotBlank()) File(cachedCustomFontPath) else null
+            val customTf = if (customFile != null && customFile.exists()) {
+                runCatching { Typeface.createFromFile(customFile) }.getOrNull()
+            } else null
+
+            wordPaint.typeface = customTf ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 Typeface.create(Typeface.SANS_SERIF, settings.lyricsFontWeight.weightValue, false)
             } else {
                 val style = if (settings.lyricsFontWeight == LyricFontWeight.BOLD) Typeface.BOLD else Typeface.NORMAL
@@ -80,12 +80,13 @@ class LockscreenLyricsRenderer {
             }
         }
 
-        val anchorY = height * settings.lyricsVerticalAnchor.coerceIn(0.28f, 0.86f)
+        val anchorX = width * settings.lyricsAnchorX.coerceIn(0.18f, 0.82f)
+        val anchorY = height * settings.lyricsVerticalAnchor.coerceIn(0.22f, 0.88f)
         val fontSize = (min(width, height) * 0.047f * settings.lyricsFontSizeScale.coerceIn(0.70f, 1.45f))
             .coerceIn(20f, 76f)
         wordPaint.textSize = fontSize
         val spaceW = wordPaint.measureText(" ")
-        val maxLineW = width * 0.84f
+        val maxLineW = width * 0.82f
 
         val darkness = settings.lyricsBackdropDarkness.coerceIn(0f, 0.75f) * alphaMultiplier
         if (darkness > 0.01f) {
@@ -111,14 +112,7 @@ class LockscreenLyricsRenderer {
         }
 
         val timedWords = buildTimedWords(line)
-        val tokens = timedWords.map { w ->
-            WordToken(
-                text = w.text,
-                startMs = w.startMs,
-                endMs = w.endMs,
-                width = wordPaint.measureText(w.text)
-            )
-        }
+        val tokens = timedWords.map { w -> WordToken(w.text, w.startMs, w.endMs, wordPaint.measureText(w.text)) }
 
         val rows = mutableListOf<MutableList<WordToken>>()
         var currentRow = mutableListOf<WordToken>()
@@ -155,13 +149,11 @@ class LockscreenLyricsRenderer {
 
         for ((rowIdx, row) in rows.withIndex()) {
             val rowWidth = row.sumOf { it.width.toDouble() }.toFloat() + spaceW * (row.size - 1).coerceAtLeast(0)
-            var cursorX = (width - rowWidth) * 0.5f
+            var cursorX = (anchorX - rowWidth * 0.5f).coerceIn(width * 0.06f, (width - rowWidth - width * 0.06f).coerceAtLeast(width * 0.06f))
             val baselineY = startBaselineY + rowIdx * rowHeight
 
             for (tok in row) {
-                val wordProgress = if (!settings.showWordKaraoke) {
-                    1f
-                } else {
+                val wordProgress = if (!settings.showWordKaraoke) 1f else {
                     val dur = (tok.endMs - tok.startMs).coerceAtLeast(120L)
                     ((adjustedPosMs - tok.startMs).toFloat() / dur.toFloat()).coerceIn(0f, 1f)
                 }
@@ -182,11 +174,7 @@ class LockscreenLyricsRenderer {
                         val sweepX = cursorX + tok.width * wordProgress
                         val x0 = (sweepX - feather * 0.5f).coerceAtLeast(cursorX)
                         val x1 = (sweepX + feather * 0.5f).coerceAtLeast(x0 + 1f)
-                        wordPaint.shader = LinearGradient(
-                            x0, baselineY, x1, baselineY,
-                            brightColor, dimColor,
-                            Shader.TileMode.CLAMP
-                        )
+                        wordPaint.shader = LinearGradient(x0, baselineY, x1, baselineY, brightColor, dimColor, Shader.TileMode.CLAMP)
                         val liftY = -2.5f * kotlin.math.sin(wordProgress * Math.PI).toFloat()
                         canvas.drawText(tok.text, cursorX, baselineY + liftY, wordPaint)
                         wordPaint.shader = null
@@ -204,7 +192,7 @@ class LockscreenLyricsRenderer {
             secondaryPaint.alpha = (enterAlpha * 185f).toInt().coerceIn(0, 195)
             secondaryPaint.setShadowLayer(8f, 0f, 2f, Color.argb(shadowAlpha, 0, 0, 0))
             val subY = startBaselineY + rows.size * rowHeight + fontSize * 0.15f
-            canvas.drawText(sub, width * 0.5f, subY, secondaryPaint)
+            canvas.drawText(sub, anchorX, subY, secondaryPaint)
             secondaryPaint.clearShadowLayer()
         }
     }
@@ -213,13 +201,9 @@ class LockscreenLyricsRenderer {
         if (line.hasWordSync) return line.words
         val rawWords = line.text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (rawWords.isEmpty()) return emptyList()
-
         val lineStart = line.startMs
-        val lineEnd = if (line.endMs in (lineStart + 400L)..(lineStart + 12_000L)) {
-            line.endMs
-        } else {
-            lineStart + (rawWords.size * 380L).coerceIn(1800L, 6000L)
-        }
+        val lineEnd = if (line.endMs in (lineStart + 400L)..(lineStart + 12_000L)) line.endMs
+        else lineStart + (rawWords.size * 380L).coerceIn(1800L, 6000L)
         val activeSpan = ((lineEnd - lineStart) * 0.88f).toLong().coerceAtLeast(400L)
         val totalChars = rawWords.sumOf { it.length.coerceAtLeast(2) }.coerceAtLeast(1)
 
@@ -239,12 +223,7 @@ class LockscreenLyricsRenderer {
         var ans = 0
         while (lo <= hi) {
             val mid = (lo + hi) ushr 1
-            if (lines[mid].startMs <= positionMs) {
-                ans = mid
-                lo = mid + 1
-            } else {
-                hi = mid - 1
-            }
+            if (lines[mid].startMs <= positionMs) { ans = mid; lo = mid + 1 } else { hi = mid - 1 }
         }
         return ans
     }

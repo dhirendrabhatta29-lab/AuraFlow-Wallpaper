@@ -6,6 +6,7 @@ import dev.dhire.auraflow.domain.repository.SettingsRepository
 import dev.dhire.auraflow.lyrics.LyricsRepository
 import dev.dhire.auraflow.media.AudioBeatEngine
 import dev.dhire.auraflow.media.HdArtworkFetcher
+import dev.dhire.auraflow.media.LockscreenDataProvider
 import dev.dhire.auraflow.media.MediaStateStore
 
 class AuraFlowApp : Application() {
@@ -20,6 +21,8 @@ class AuraFlowApp : Application() {
         private set
     lateinit var audioBeatEngine: AudioBeatEngine
         private set
+    lateinit var lockscreenData: LockscreenDataProvider
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -28,6 +31,7 @@ class AuraFlowApp : Application() {
         lyricsRepository = LyricsRepository(this, settingsRepository, mediaStore)
         hdArtworkFetcher = HdArtworkFetcher(this)
         audioBeatEngine = AudioBeatEngine(this)
+        lockscreenData = LockscreenDataProvider(this)
     }
 
     companion object {

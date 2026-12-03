@@ -73,12 +73,15 @@ enum class QsTileAction(val id: String, val label: String) {
 
 enum class DiscStyle(val id: String, val label: String) {
     PLAIN_CIRCLE("plain", "Plain Circle"),
-    SQUIGGLE_RING("squiggle", "Squiggle"),
-    VINYL_RECORD("vinyl", "Vinyl Record");
+    SQUIGGLE_BORDER("squiggle", "Squiggle Disc"),
+    VINYL_RECORD("vinyl", "Vinyl Record"),
+    CD_HOLOGRAM("cd_holo", "Hologram CD"),
+    GLASS_SQUIRCLE("glass_squircle", "Liquid Squircle"),
+    ORBIT_PULSE("orbit_pulse", "Orbit Pulse");
 
     companion object {
         fun fromId(id: String?): DiscStyle =
-            entries.firstOrNull { it.id == id } ?: VINYL_RECORD
+            entries.firstOrNull { it.id == id } ?: SQUIGGLE_BORDER
     }
 }
 
@@ -93,6 +96,32 @@ enum class DiscCorner(val id: String, val label: String) {
             entries.firstOrNull { it.id == id } ?: BOTTOM_LEFT
     }
 }
+
+enum class LockscreenClockStyle(val id: String, val label: String) {
+    NONE("none", "Off"),
+    PIXEL_STACKED("pixel_stacked", "Pixel Stacked"),
+    PIXEL_PILL("pixel_pill", "Pixel Minimal"),
+    KWGT_XOS3("kwgt_xos3", "XOS3 Bitmap"),
+    NOTHING_ANALOG("nothing_analog", "Nothing Analog"),
+    ENDURANCE_RING("endurance_ring", "Endurance Dial"),
+    FIELD_WATCH("field_watch", "Field Watch");
+
+    companion object {
+        fun fromId(id: String?): LockscreenClockStyle =
+            entries.firstOrNull { it.id == id } ?: PIXEL_STACKED
+    }
+}
+
+data class CalendarEventInfo(
+    val title: String,
+    val startTimeMs: Long,
+    val isAllDay: Boolean = false
+)
+
+data class HealthStatsInfo(
+    val stepsToday: Int = 0,
+    val batteryPercent: Int = 100
+)
 
 data class PaletteColors(
     val primary: Int = Color.parseColor("#6D5CE7"),
@@ -172,31 +201,47 @@ data class WallpaperSettings(
     val targetFps: Int = 45,
     val useAgslShaders: Boolean = true,
     val liquidGlassIntensity: Float = 0.72f,
-    // v0.7 HD Artwork + Audio Reactive + Offline Fallback + QS Tile
     val enableHdArtworkLookup: Boolean = true,
     val enableAudioReactive: Boolean = true,
     val audioBeatSensitivity: Float = 0.75f,
     val fallbackMode: FallbackWallpaperMode = FallbackWallpaperMode.TIME_OF_DAY_SKY,
     val forceFallbackPreview: Boolean = false,
     val qsTileAction: QsTileAction = QsTileAction.CYCLE_STYLE,
-    // Lockscreen Lyrics + Font & Timing Controls
+    // Lockscreen Lyrics + Custom TTF Font + Free X/Y Position
     val enableLockscreenLyrics: Boolean = true,
     val enableOverlayFallback: Boolean = false,
     val lyricsBackdropDarkness: Float = 0.34f,
     val lyricsBackdropSoftness: Float = 0.75f,
-    val lyricsVerticalAnchor: Float = 0.72f,
-    val lyricsFontSizeScale: Float = 1.0f,         // 0.70f .. 1.45f
+    val lyricsAnchorX: Float = 0.50f,              // 0.18f .. 0.82f
+    val lyricsVerticalAnchor: Float = 0.74f,       // 0.22f .. 0.88f
+    val lyricsFontSizeScale: Float = 1.0f,
     val lyricsFontWeight: LyricFontWeight = LyricFontWeight.BOLD,
-    val lyricsOffsetMs: Int = 0,                   // -1500 .. +1500 ms
+    val customLyricFontPath: String = "",
+    val customLyricFontName: String = "",
+    val lyricsOffsetMs: Int = 0,
     val showWordKaraoke: Boolean = true,
     val showRomanization: Boolean = true,
+    // Lockscreen Clock, Date, Calendar Event & Watch-Face Stats (Free Moveable!)
+    val lockscreenClockStyle: LockscreenClockStyle = LockscreenClockStyle.PIXEL_STACKED,
+    val showClockDate: Boolean = true,
+    val clockScale: Float = 1.0f,
+    val clockAnchorX: Float = 0.50f,
+    val clockAnchorY: Float = 0.24f,
+    val enableCalendarWidget: Boolean = true,
+    val calendarAnchorX: Float = 0.50f,
+    val calendarAnchorY: Float = 0.39f,
+    val enableWatchStats: Boolean = false,
+    val statsAnchorX: Float = 0.50f,
+    val statsAnchorY: Float = 0.46f,
     // Rotating Mini Disc
     val enableRotatingDisc: Boolean = true,
-    val discStyle: DiscStyle = DiscStyle.VINYL_RECORD,
+    val discStyle: DiscStyle = DiscStyle.SQUIGGLE_BORDER,
     val discCorner: DiscCorner = DiscCorner.BOTTOM_LEFT,
     val discSizeScale: Float = 1.0f,
     val discShowOnHome: Boolean = true,
     val discShowOnLockscreen: Boolean = false,
+    // Haptics
+    val enableHaptics: Boolean = true,
     val enabledProviders: List<String> = listOf("better_lyrics", "lrclib", "netease", "kugou", "lyriclib"),
     val betterLyricsEndpoint: String = "https://lyrics-api.boidu.dev/getLyrics",
     val customLyricLibEndpoint: String = "https://api.lyrics.ovh/v1"

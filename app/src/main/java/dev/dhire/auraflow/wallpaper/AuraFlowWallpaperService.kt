@@ -25,7 +25,7 @@ class AuraFlowWallpaperService : WallpaperService() {
         private val keyguardManager by lazy {
             applicationContext.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         }
-        private val renderer = AuraFlowRenderer()
+        private val renderer by lazy { AuraFlowRenderer(applicationContext) }
         private val handler = Handler(Looper.getMainLooper())
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -34,9 +34,7 @@ class AuraFlowWallpaperService : WallpaperService() {
         private var phaseClock = 0f
 
         private val frameRunnable = object : Runnable {
-            override fun run() {
-                drawFrame()
-            }
+            override fun run() { drawFrame() }
         }
 
         override fun onCreate(surfaceHolder: SurfaceHolder?) {
@@ -48,6 +46,7 @@ class AuraFlowWallpaperService : WallpaperService() {
 
         override fun onVisibilityChanged(visible: Boolean) {
             isVisibleSurface = visible
+            if (visible) app.lockscreenData.refreshIfNeeded()
             syncAudioAndWake()
             if (visible) {
                 lastFrameMs = SystemClock.uptimeMillis()
@@ -95,6 +94,8 @@ class AuraFlowWallpaperService : WallpaperService() {
             val lyrics = app.mediaStore.lyrics.value
             val isLockscreen = keyguardManager?.isKeyguardLocked == true || isPreview
 
+            if (isLockscreen) app.lockscreenData.refreshIfNeeded()
+
             val beatEnergy = app.audioBeatEngine.sampleBeat(
                 isPlaying = snapshot.isPlaying && !settings.forceCalmBlur,
                 enabled = settings.enableAudioReactive,
@@ -118,7 +119,9 @@ class AuraFlowWallpaperService : WallpaperService() {
                         settings = settings,
                         isLockscreen = isLockscreen,
                         dtSeconds = dt,
-                        beatEnergy = beatEnergy
+                        beatEnergy = beatEnergy,
+                        nextEvent = app.lockscreenData.nextEvent.value,
+                        healthStats = app.lockscreenData.healthStats.value
                     )
                 } finally {
                     runCatching { holder.unlockCanvasAndPost(canvas) }

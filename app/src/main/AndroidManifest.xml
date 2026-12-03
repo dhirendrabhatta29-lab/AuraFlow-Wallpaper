@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
     <uses-feature
         android:name="android.software.live_wallpaper"
@@ -33,7 +35,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Live Wallpaper Service -->
         <service
             android:name=".wallpaper.AuraFlowWallpaperService"
             android:exported="true"
@@ -47,7 +48,6 @@
                 android:resource="@xml/auraflow_wallpaper" />
         </service>
 
-        <!-- Active / Last Media Session Listener -->
         <service
             android:name=".media.MediaTrackerService"
             android:exported="true"
@@ -58,7 +58,6 @@
             </intent-filter>
         </service>
 
-        <!-- Quick Settings Tile -->
         <service
             android:name=".qs.AuraFlowTileService"
             android:exported="true"
@@ -70,7 +69,6 @@
             </intent-filter>
         </service>
 
-        <!-- Optional Lockscreen Lyrics Overlay for OEM lockscreens -->
         <service
             android:name=".wallpaper.LockscreenLyricsOverlayService"
             android:exported="false"

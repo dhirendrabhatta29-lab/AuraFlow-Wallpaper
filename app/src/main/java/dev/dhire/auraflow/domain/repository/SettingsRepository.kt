@@ -5,6 +5,7 @@ import dev.dhire.auraflow.domain.model.DiscCorner
 import dev.dhire.auraflow.domain.model.DiscStyle
 import dev.dhire.auraflow.domain.model.FallbackWallpaperMode
 import dev.dhire.auraflow.domain.model.LivingArtMode
+import dev.dhire.auraflow.domain.model.LockscreenClockStyle
 import dev.dhire.auraflow.domain.model.LyricFontWeight
 import dev.dhire.auraflow.domain.model.QsTileAction
 import dev.dhire.auraflow.domain.model.WallpaperSettings
@@ -46,18 +47,33 @@ class SettingsRepository(context: Context) {
             enableOverlayFallback = prefs.getBoolean("overlay_fallback", false),
             lyricsBackdropDarkness = prefs.getFloat("lyrics_backdrop_darkness", 0.34f).coerceIn(0f, 0.75f),
             lyricsBackdropSoftness = prefs.getFloat("lyrics_backdrop_softness", 0.75f).coerceIn(0.2f, 1.0f),
-            lyricsVerticalAnchor = prefs.getFloat("lyrics_vertical_anchor", 0.72f).coerceIn(0.28f, 0.86f),
+            lyricsAnchorX = prefs.getFloat("lyrics_anchor_x", 0.50f).coerceIn(0.18f, 0.82f),
+            lyricsVerticalAnchor = prefs.getFloat("lyrics_vertical_anchor", 0.74f).coerceIn(0.22f, 0.88f),
             lyricsFontSizeScale = prefs.getFloat("lyrics_font_scale", 1.0f).coerceIn(0.70f, 1.45f),
             lyricsFontWeight = LyricFontWeight.fromId(prefs.getString("lyrics_font_weight", LyricFontWeight.BOLD.id)),
+            customLyricFontPath = prefs.getString("custom_lyric_font_path", "") ?: "",
+            customLyricFontName = prefs.getString("custom_lyric_font_name", "") ?: "",
             lyricsOffsetMs = prefs.getInt("lyrics_offset_ms", 0).coerceIn(-1500, 1500),
             showWordKaraoke = prefs.getBoolean("word_karaoke", true),
             showRomanization = prefs.getBoolean("show_romanization", true),
+            lockscreenClockStyle = LockscreenClockStyle.fromId(prefs.getString("clock_style", LockscreenClockStyle.PIXEL_STACKED.id)),
+            showClockDate = prefs.getBoolean("show_clock_date", true),
+            clockScale = prefs.getFloat("clock_scale", 1.0f).coerceIn(0.65f, 1.45f),
+            clockAnchorX = prefs.getFloat("clock_anchor_x", 0.50f).coerceIn(0.18f, 0.82f),
+            clockAnchorY = prefs.getFloat("clock_anchor_y", 0.24f).coerceIn(0.12f, 0.82f),
+            enableCalendarWidget = prefs.getBoolean("enable_calendar_widget", true),
+            calendarAnchorX = prefs.getFloat("calendar_anchor_x", 0.50f).coerceIn(0.18f, 0.82f),
+            calendarAnchorY = prefs.getFloat("calendar_anchor_y", 0.39f).coerceIn(0.14f, 0.88f),
+            enableWatchStats = prefs.getBoolean("enable_watch_stats", false),
+            statsAnchorX = prefs.getFloat("stats_anchor_x", 0.50f).coerceIn(0.18f, 0.82f),
+            statsAnchorY = prefs.getFloat("stats_anchor_y", 0.46f).coerceIn(0.14f, 0.88f),
             enableRotatingDisc = prefs.getBoolean("enable_rotating_disc", true),
-            discStyle = DiscStyle.fromId(prefs.getString("disc_style", DiscStyle.VINYL_RECORD.id)),
+            discStyle = DiscStyle.fromId(prefs.getString("disc_style", DiscStyle.SQUIGGLE_BORDER.id)),
             discCorner = DiscCorner.fromId(prefs.getString("disc_corner", DiscCorner.BOTTOM_LEFT.id)),
             discSizeScale = prefs.getFloat("disc_size_scale", 1.0f).coerceIn(0.7f, 1.4f),
             discShowOnHome = prefs.getBoolean("disc_show_home", true),
             discShowOnLockscreen = prefs.getBoolean("disc_show_lock", false),
+            enableHaptics = prefs.getBoolean("enable_haptics", true),
             enabledProviders = providers.ifEmpty { listOf("better_lyrics", "lrclib", "netease", "kugou", "lyriclib") },
             betterLyricsEndpoint = prefs.getString("better_lyrics_url", "https://lyrics-api.boidu.dev/getLyrics")
                 ?: "https://lyrics-api.boidu.dev/getLyrics",
@@ -92,18 +108,33 @@ class SettingsRepository(context: Context) {
             .putBoolean("overlay_fallback", next.enableOverlayFallback)
             .putFloat("lyrics_backdrop_darkness", next.lyricsBackdropDarkness)
             .putFloat("lyrics_backdrop_softness", next.lyricsBackdropSoftness)
+            .putFloat("lyrics_anchor_x", next.lyricsAnchorX)
             .putFloat("lyrics_vertical_anchor", next.lyricsVerticalAnchor)
             .putFloat("lyrics_font_scale", next.lyricsFontSizeScale)
             .putString("lyrics_font_weight", next.lyricsFontWeight.id)
+            .putString("custom_lyric_font_path", next.customLyricFontPath)
+            .putString("custom_lyric_font_name", next.customLyricFontName)
             .putInt("lyrics_offset_ms", next.lyricsOffsetMs)
             .putBoolean("word_karaoke", next.showWordKaraoke)
             .putBoolean("show_romanization", next.showRomanization)
+            .putString("clock_style", next.lockscreenClockStyle.id)
+            .putBoolean("show_clock_date", next.showClockDate)
+            .putFloat("clock_scale", next.clockScale)
+            .putFloat("clock_anchor_x", next.clockAnchorX)
+            .putFloat("clock_anchor_y", next.clockAnchorY)
+            .putBoolean("enable_calendar_widget", next.enableCalendarWidget)
+            .putFloat("calendar_anchor_x", next.calendarAnchorX)
+            .putFloat("calendar_anchor_y", next.calendarAnchorY)
+            .putBoolean("enable_watch_stats", next.enableWatchStats)
+            .putFloat("stats_anchor_x", next.statsAnchorX)
+            .putFloat("stats_anchor_y", next.statsAnchorY)
             .putBoolean("enable_rotating_disc", next.enableRotatingDisc)
             .putString("disc_style", next.discStyle.id)
             .putString("disc_corner", next.discCorner.id)
             .putFloat("disc_size_scale", next.discSizeScale)
             .putBoolean("disc_show_home", next.discShowOnHome)
             .putBoolean("disc_show_lock", next.discShowOnLockscreen)
+            .putBoolean("enable_haptics", next.enableHaptics)
             .putString("enabled_providers", next.enabledProviders.joinToString(","))
             .putString("better_lyrics_url", next.betterLyricsEndpoint)
             .putString("lyriclib_url", next.customLyricLibEndpoint)
