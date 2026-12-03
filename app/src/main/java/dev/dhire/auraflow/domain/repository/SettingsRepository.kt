@@ -1,6 +1,8 @@
 package dev.dhire.auraflow.domain.repository
 
 import android.content.Context
+import dev.dhire.auraflow.domain.model.DiscCorner
+import dev.dhire.auraflow.domain.model.DiscStyle
 import dev.dhire.auraflow.domain.model.WallpaperSettings
 import dev.dhire.auraflow.domain.model.WallpaperStyle
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,11 +31,17 @@ class SettingsRepository(context: Context) {
             liquidGlassIntensity = prefs.getFloat("liquid_glass", 0.72f).coerceIn(0f, 1.0f),
             enableLockscreenLyrics = prefs.getBoolean("lockscreen_lyrics", true),
             enableOverlayFallback = prefs.getBoolean("overlay_fallback", false),
-            lyricsBackdropDarkness = prefs.getFloat("lyrics_backdrop_darkness", 0.56f).coerceIn(0f, 0.85f),
+            lyricsBackdropDarkness = prefs.getFloat("lyrics_backdrop_darkness", 0.34f).coerceIn(0f, 0.75f),
             lyricsBackdropSoftness = prefs.getFloat("lyrics_backdrop_softness", 0.75f).coerceIn(0.2f, 1.0f),
-            lyricsVerticalAnchor = prefs.getFloat("lyrics_vertical_anchor", 0.68f).coerceIn(0.28f, 0.84f),
+            lyricsVerticalAnchor = prefs.getFloat("lyrics_vertical_anchor", 0.72f).coerceIn(0.28f, 0.86f),
             showWordKaraoke = prefs.getBoolean("word_karaoke", true),
             showRomanization = prefs.getBoolean("show_romanization", true),
+            enableRotatingDisc = prefs.getBoolean("enable_rotating_disc", true),
+            discStyle = DiscStyle.fromId(prefs.getString("disc_style", DiscStyle.VINYL_RECORD.id)),
+            discCorner = DiscCorner.fromId(prefs.getString("disc_corner", DiscCorner.BOTTOM_LEFT.id)),
+            discSizeScale = prefs.getFloat("disc_size_scale", 1.0f).coerceIn(0.7f, 1.4f),
+            discShowOnHome = prefs.getBoolean("disc_show_home", true),
+            discShowOnLockscreen = prefs.getBoolean("disc_show_lock", false),
             enabledProviders = providers.ifEmpty { listOf("better_lyrics", "lrclib", "netease", "kugou", "lyriclib") },
             betterLyricsEndpoint = prefs.getString("better_lyrics_url", "https://lyrics-api.boidu.dev/getLyrics")
                 ?: "https://lyrics-api.boidu.dev/getLyrics",
@@ -62,6 +70,12 @@ class SettingsRepository(context: Context) {
             .putFloat("lyrics_vertical_anchor", next.lyricsVerticalAnchor)
             .putBoolean("word_karaoke", next.showWordKaraoke)
             .putBoolean("show_romanization", next.showRomanization)
+            .putBoolean("enable_rotating_disc", next.enableRotatingDisc)
+            .putString("disc_style", next.discStyle.id)
+            .putString("disc_corner", next.discCorner.id)
+            .putFloat("disc_size_scale", next.discSizeScale)
+            .putBoolean("disc_show_home", next.discShowOnHome)
+            .putBoolean("disc_show_lock", next.discShowOnLockscreen)
             .putString("enabled_providers", next.enabledProviders.joinToString(","))
             .putString("better_lyrics_url", next.betterLyricsEndpoint)
             .putString("lyriclib_url", next.customLyricLibEndpoint)

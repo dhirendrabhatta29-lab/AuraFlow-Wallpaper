@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -38,6 +41,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.dhire.auraflow.AuraFlowApp
+import dev.dhire.auraflow.domain.model.DiscCorner
+import dev.dhire.auraflow.domain.model.DiscStyle
 import dev.dhire.auraflow.domain.model.WallpaperSettings
 import dev.dhire.auraflow.wallpaper.AgslShaderEngine
 import dev.dhire.auraflow.wallpaper.LockscreenLyricsOverlayService
@@ -104,7 +109,7 @@ fun SettingsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("OEM Lockscreen Overlay", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Optional floating blur-pill if lockscreen covers wallpaper",
+                        "Optional floating lyrics layer if lockscreen covers wallpaper",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -124,6 +129,57 @@ fun SettingsScreen(
                             if (enabled) context.startForegroundService(svc) else context.stopService(svc)
                         }
                     }
+                )
+            }
+        }
+
+        // NEW: Toggleable Rotating Mini Album Art Disc
+        SettingsCard(title = "Rotating Mini Artwork") {
+            ToggleRow(
+                title = "Enable Rotating Disc",
+                checked = settings.enableRotatingDisc,
+                onChecked = { v -> onUpdateSettings { it.copy(enableRotatingDisc = v) } }
+            )
+
+            if (settings.enableRotatingDisc) {
+                Text("Disc Style", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(DiscStyle.entries) { style ->
+                        FilterChip(
+                            selected = settings.discStyle == style,
+                            onClick = { onUpdateSettings { it.copy(discStyle = style) } },
+                            label = { Text(style.label) }
+                        )
+                    }
+                }
+
+                Text("Corner Position", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(DiscCorner.entries) { corner ->
+                        FilterChip(
+                            selected = settings.discCorner == corner,
+                            onClick = { onUpdateSettings { it.copy(discCorner = corner) } },
+                            label = { Text(corner.label) }
+                        )
+                    }
+                }
+
+                Text("Disc Size (${(settings.discSizeScale * 100).toInt()}%)")
+                Slider(
+                    value = settings.discSizeScale,
+                    onValueChange = { v -> onUpdateSettings { it.copy(discSizeScale = v) } },
+                    valueRange = 0.7f..1.4f
+                )
+
+                ToggleRow(
+                    title = "Show on Home Screen",
+                    checked = settings.discShowOnHome,
+                    onChecked = { v -> onUpdateSettings { it.copy(discShowOnHome = v) } }
+                )
+                ToggleRow(
+                    title = "Show on Lockscreen",
+                    checked = settings.discShowOnLockscreen,
+                    onChecked = { v -> onUpdateSettings { it.copy(discShowOnLockscreen = v) } }
                 )
             }
         }
@@ -180,7 +236,7 @@ fun SettingsScreen(
                 onChecked = { v -> onUpdateSettings { it.copy(enableLockscreenLyrics = v) } }
             )
             ToggleRow(
-                title = "Word-Level Karaoke Highlight",
+                title = "Word-by-Word Sweep (Metrolist)",
                 checked = settings.showWordKaraoke,
                 onChecked = { v -> onUpdateSettings { it.copy(showWordKaraoke = v) } }
             )
@@ -190,18 +246,18 @@ fun SettingsScreen(
                 onChecked = { v -> onUpdateSettings { it.copy(showRomanization = v) } }
             )
 
-            Text("Backdrop Blur Softness (${(settings.lyricsBackdropSoftness * 100).toInt()}%)")
+            Text("Soft Scrim Feather (${(settings.lyricsBackdropSoftness * 100).toInt()}%)")
             Slider(
                 value = settings.lyricsBackdropSoftness,
                 onValueChange = { v -> onUpdateSettings { it.copy(lyricsBackdropSoftness = v) } },
                 valueRange = 0.20f..1.0f
             )
 
-            Text("Vertical Anchor (${(settings.lyricsVerticalAnchor * 100).toInt()}% height)")
+            Text("Vertical Position (${(settings.lyricsVerticalAnchor * 100).toInt()}% height)")
             Slider(
                 value = settings.lyricsVerticalAnchor,
                 onValueChange = { v -> onUpdateSettings { it.copy(lyricsVerticalAnchor = v) } },
-                valueRange = 0.28f..0.84f
+                valueRange = 0.28f..0.86f
             )
 
             ProviderToggle(

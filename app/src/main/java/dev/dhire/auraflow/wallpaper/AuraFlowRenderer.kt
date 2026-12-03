@@ -46,6 +46,7 @@ class AuraFlowRenderer {
     private val clipPath = Path()
 
     private val lyricsRenderer = LockscreenLyricsRenderer()
+    private val discRenderer = RotatingDiscRenderer()
 
     private val agslSession: Any? by lazy {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -136,6 +137,20 @@ class AuraFlowRenderer {
             drawTouchRipple(canvas, w, h, snapshot.palette.primary)
         }
 
+        // Toggleable rotating mini album art disc (Plain Circle / Squiggle / Vinyl Record)
+        discRenderer.draw(
+            canvas = canvas,
+            width = w,
+            height = h,
+            artwork = snapshot.artwork,
+            palette = snapshot.palette,
+            settings = settings,
+            isLockscreen = isLockscreen,
+            playActivityFactor = playActivityFactor,
+            dtSeconds = dt
+        )
+
+        // Clean Metrolist-style floating lockscreen lyrics
         if (isLockscreen && settings.enableLockscreenLyrics) {
             val posMs = snapshot.estimatedPositionMs()
             lyricsRenderer.draw(

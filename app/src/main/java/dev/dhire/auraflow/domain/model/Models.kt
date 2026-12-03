@@ -20,6 +20,29 @@ enum class WallpaperStyle(
     }
 }
 
+enum class DiscStyle(val id: String, val label: String) {
+    PLAIN_CIRCLE("plain", "Plain Circle"),
+    SQUIGGLE_RING("squiggle", "Squiggle"),
+    VINYL_RECORD("vinyl", "Vinyl Record");
+
+    companion object {
+        fun fromId(id: String?): DiscStyle =
+            entries.firstOrNull { it.id == id } ?: VINYL_RECORD
+    }
+}
+
+enum class DiscCorner(val id: String, val label: String) {
+    BOTTOM_LEFT("bottom_left", "Bottom Left"),
+    BOTTOM_RIGHT("bottom_right", "Bottom Right"),
+    TOP_LEFT("top_left", "Top Left"),
+    TOP_RIGHT("top_right", "Top Right");
+
+    companion object {
+        fun fromId(id: String?): DiscCorner =
+            entries.firstOrNull { it.id == id } ?: BOTTOM_LEFT
+    }
+}
+
 data class PaletteColors(
     val primary: Int = Color.parseColor("#6D5CE7"),
     val secondary: Int = Color.parseColor("#2A1B4E"),
@@ -96,11 +119,18 @@ data class WallpaperSettings(
     val liquidGlassIntensity: Float = 0.72f,       // 0.0f .. 1.0f
     val enableLockscreenLyrics: Boolean = true,
     val enableOverlayFallback: Boolean = false,
-    val lyricsBackdropDarkness: Float = 0.56f,     // 0.0f .. 0.85f
+    val lyricsBackdropDarkness: Float = 0.34f,     // 0.0f .. 0.75f (borderless soft gradient band)
     val lyricsBackdropSoftness: Float = 0.75f,     // 0.2f .. 1.0f
-    val lyricsVerticalAnchor: Float = 0.68f,       // 0.28f .. 0.84f
+    val lyricsVerticalAnchor: Float = 0.72f,       // 0.28f .. 0.86f
     val showWordKaraoke: Boolean = true,
     val showRomanization: Boolean = true,
+    // Rotating mini album-art disc (toggleable)
+    val enableRotatingDisc: Boolean = true,
+    val discStyle: DiscStyle = DiscStyle.VINYL_RECORD,
+    val discCorner: DiscCorner = DiscCorner.BOTTOM_LEFT,
+    val discSizeScale: Float = 1.0f,               // 0.7f .. 1.4f
+    val discShowOnHome: Boolean = true,
+    val discShowOnLockscreen: Boolean = false,
     val enabledProviders: List<String> = listOf("better_lyrics", "lrclib", "netease", "kugou", "lyriclib"),
     val betterLyricsEndpoint: String = "https://lyrics-api.boidu.dev/getLyrics",
     val customLyricLibEndpoint: String = "https://api.lyrics.ovh/v1"

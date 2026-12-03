@@ -202,7 +202,6 @@ fun HomeScreen(
                 }
             )
 
-            // Mode indicator badge (Lock vs Home profile)
             Surface(
                 shape = CircleShape,
                 color = Color.Black.copy(alpha = 0.42f),
@@ -252,7 +251,6 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Material 3 Expressive morphing burst/octagon button for Play <-> Pause preview
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -329,9 +327,9 @@ fun HomeScreen(
 
                 ExpressiveSliderRow(
                     icon = Icons.Rounded.Subtitles,
-                    label = "Lyrics Blur Scrim",
+                    label = "Lyrics Soft Shadow",
                     value = settings.lyricsBackdropDarkness,
-                    range = 0.0f..0.85f,
+                    range = 0.0f..0.75f,
                     valueText = "${(settings.lyricsBackdropDarkness * 100).toInt()}%",
                     onValueChange = { v -> onUpdateSettings { it.copy(lyricsBackdropDarkness = v) } }
                 )
