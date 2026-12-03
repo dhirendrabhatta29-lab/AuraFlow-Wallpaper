@@ -18,7 +18,9 @@ class SettingsRepository(context: Context) {
         val providerCsv = prefs.getString("enabled_providers", defaultCsv) ?: defaultCsv
         val providers = providerCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
         return WallpaperSettings(
-            style = WallpaperStyle.fromId(prefs.getString("style", WallpaperStyle.CENTER_ARTWORK_BLUR.id)),
+            style = WallpaperStyle.fromId(prefs.getString("style", WallpaperStyle.GRADIENT.id)),
+            separateLockscreenStyle = prefs.getBoolean("separate_lock_style", true),
+            lockscreenStyle = WallpaperStyle.fromId(prefs.getString("lock_style", WallpaperStyle.CENTER_ARTWORK_BLUR.id)),
             brightness = prefs.getFloat("brightness", 0.85f).coerceIn(0.20f, 1.15f),
             pausedBlurIntensity = prefs.getFloat("paused_blur", 0.78f).coerceIn(0.25f, 1.0f),
             animationSpeed = prefs.getFloat("anim_speed", 0.85f).coerceIn(0.30f, 1.6f),
@@ -45,6 +47,8 @@ class SettingsRepository(context: Context) {
         _settings.value = next
         prefs.edit()
             .putString("style", next.style.id)
+            .putBoolean("separate_lock_style", next.separateLockscreenStyle)
+            .putString("lock_style", next.lockscreenStyle.id)
             .putFloat("brightness", next.brightness)
             .putFloat("paused_blur", next.pausedBlurIntensity)
             .putFloat("anim_speed", next.animationSpeed)

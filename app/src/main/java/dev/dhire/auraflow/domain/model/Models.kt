@@ -85,7 +85,9 @@ data class LyricPayload(
 )
 
 data class WallpaperSettings(
-    val style: WallpaperStyle = WallpaperStyle.CENTER_ARTWORK_BLUR,
+    val style: WallpaperStyle = WallpaperStyle.GRADIENT,
+    val separateLockscreenStyle: Boolean = true,
+    val lockscreenStyle: WallpaperStyle = WallpaperStyle.CENTER_ARTWORK_BLUR,
     val brightness: Float = 0.85f,                 // 0.20f .. 1.15f
     val pausedBlurIntensity: Float = 0.78f,        // 0.25f .. 1.0f
     val animationSpeed: Float = 0.85f,             // 0.30f .. 1.6f
@@ -96,10 +98,13 @@ data class WallpaperSettings(
     val enableOverlayFallback: Boolean = false,
     val lyricsBackdropDarkness: Float = 0.56f,     // 0.0f .. 0.85f
     val lyricsBackdropSoftness: Float = 0.75f,     // 0.2f .. 1.0f
-    val lyricsVerticalAnchor: Float = 0.68f,       // 0.28f .. 0.84f (center Y fraction)
+    val lyricsVerticalAnchor: Float = 0.68f,       // 0.28f .. 0.84f
     val showWordKaraoke: Boolean = true,
     val showRomanization: Boolean = true,
     val enabledProviders: List<String> = listOf("better_lyrics", "lrclib", "netease", "kugou", "lyriclib"),
     val betterLyricsEndpoint: String = "https://lyrics-api.boidu.dev/getLyrics",
     val customLyricLibEndpoint: String = "https://api.lyrics.ovh/v1"
-)
+) {
+    fun effectiveStyle(isLockscreen: Boolean): WallpaperStyle =
+        if (isLockscreen && separateLockscreenStyle) lockscreenStyle else style
+}

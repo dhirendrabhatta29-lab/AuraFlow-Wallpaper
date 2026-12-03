@@ -6,6 +6,7 @@ import android.content.Intent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,8 +36,8 @@ import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Gradient
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -72,6 +73,7 @@ import dev.dhire.auraflow.domain.model.LyricPayload
 import dev.dhire.auraflow.domain.model.PlaybackSnapshot
 import dev.dhire.auraflow.domain.model.WallpaperSettings
 import dev.dhire.auraflow.domain.model.WallpaperStyle
+import dev.dhire.auraflow.ui.theme.ExpressiveBurstMorphShape
 import dev.dhire.auraflow.wallpaper.AuraFlowWallpaperService
 import kotlinx.coroutines.launch
 
@@ -88,6 +90,23 @@ fun HomeScreen(
     val app = remember { AuraFlowApp.from(context) }
     val scope = rememberCoroutineScope()
     var previewLockscreen by remember { mutableStateOf(true) }
+
+    val displayedStyle = settings.effectiveStyle(previewLockscreen)
+    val morphProgress by animateFloatAsState(
+        targetValue = if (snapshot.isPlaying) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow),
+        label = "playBurstMorph"
+    )
+
+    fun applyStyleSelection(nextStyle: WallpaperStyle) {
+        onUpdateSettings { cur ->
+            if (previewLockscreen && cur.separateLockscreenStyle) {
+                cur.copy(lockscreenStyle = nextStyle)
+            } else {
+                cur.copy(style = nextStyle)
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -146,8 +165,8 @@ fun HomeScreen(
                     )
                 ) {
                     Icon(
-                        imageVector = if (previewLockscreen) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-                        contentDescription = "Toggle Lockscreen Lyrics Preview"
+                        imageVector = if (previewLockscreen) Icons.Rounded.Lock else Icons.Rounded.Home,
+                        contentDescription = "Switch Lockscreen / Home Preview"
                     )
                 }
 
@@ -174,14 +193,41 @@ fun HomeScreen(
                 previewLockscreen = previewLockscreen,
                 onSwipeStyle = { dir ->
                     val list = WallpaperStyle.entries
-                    val cur = list.indexOf(settings.style)
+                    val cur = list.indexOf(displayedStyle)
                     val next = list[(cur + dir + list.size) % list.size]
-                    onUpdateSettings { it.copy(style = next) }
+                    applyStyleSelection(next)
                 },
                 onUpdateLyricsAnchor = { nextAnchor ->
                     onUpdateSettings { it.copy(lyricsVerticalAnchor = nextAnchor) }
                 }
             )
+
+            // Mode indicator badge (Lock vs Home profile)
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.42f),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = if (previewLockscreen) Icons.Rounded.Lock else Icons.Rounded.Home,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = if (previewLockscreen) "Lock" else "Home",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White
+                    )
+                }
+            }
 
             if (previewLockscreen) {
                 Column(
@@ -206,17 +252,20 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilledTonalIconButton(
-                    onClick = onTogglePlaybackPreview,
-                    modifier = Modifier.size(48.dp),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = Color.Black.copy(alpha = 0.45f),
-                        contentColor = Color.White
-                    )
+                // Material 3 Expressive morphing burst/octagon button for Play <-> Pause preview
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(ExpressiveBurstMorphShape(morphProgress))
+                        .background(Color.Black.copy(alpha = 0.52f))
+                        .clickable(onClick = onTogglePlaybackPreview)
                 ) {
                     Icon(
                         imageVector = if (snapshot.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = "Test Play/Pause Blur Transition"
+                        contentDescription = "Test Play/Pause Blur Transition",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
 
@@ -254,8 +303,8 @@ fun HomeScreen(
             items(WallpaperStyle.entries) { style ->
                 StyleChip(
                     style = style,
-                    selected = settings.style == style,
-                    onClick = { onUpdateSettings { it.copy(style = style) } }
+                    selected = displayedStyle == style,
+                    onClick = { applyStyleSelection(style) }
                 )
             }
         }

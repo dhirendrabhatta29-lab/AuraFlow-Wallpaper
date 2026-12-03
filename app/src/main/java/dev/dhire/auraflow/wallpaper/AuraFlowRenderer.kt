@@ -35,7 +35,6 @@ class AuraFlowRenderer {
     private var phaseSeconds = 0f
     private var playActivityFactor = 0f
 
-    // Subtle interactive touch ripple state
     private var rippleX = -1f
     private var rippleY = -1f
     private var rippleProgress = 1f
@@ -92,6 +91,7 @@ class AuraFlowRenderer {
         val h = height.toFloat()
         val b = settings.brightness.coerceIn(0.20f, 1.15f)
         val useAgsl = settings.useAgslShaders && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        val activeStyle = settings.effectiveStyle(isLockscreen)
 
         canvas.drawColor(snapshot.palette.background)
 
@@ -106,7 +106,7 @@ class AuraFlowRenderer {
         bitmapPaint.colorFilter = ColorMatrixColorFilter(cm)
 
         if (playActivityFactor > 0.01f) {
-            when (settings.style) {
+            when (activeStyle) {
                 WallpaperStyle.BLUR -> drawBlurStyle(canvas, w, h, snapshot.palette, playActivityFactor)
                 WallpaperStyle.GRADIENT -> drawGradientStyle(canvas, w, h, snapshot.palette, b, playActivityFactor, useAgsl)
                 WallpaperStyle.ANIMATING_ARTWORK -> drawAnimatingArtworkStyle(
@@ -118,7 +118,6 @@ class AuraFlowRenderer {
             }
         }
 
-        // Smooth crossfade into calm album artwork blur when music stops/pauses
         val pausedWeight = 1f - playActivityFactor
         if (pausedWeight > 0.01f) {
             val pausedBmp = heavyBlurredArtwork ?: softBlurredArtwork
@@ -133,12 +132,10 @@ class AuraFlowRenderer {
 
         bitmapPaint.colorFilter = null
 
-        // Subtle interactive liquid-glass touch ripple
         if (rippleProgress < 1f && rippleX >= 0f) {
             drawTouchRipple(canvas, w, h, snapshot.palette.primary)
         }
 
-        // Lockscreen lyrics with softer darker liquid-glass blur scrim
         if (isLockscreen && settings.enableLockscreenLyrics) {
             val posMs = snapshot.estimatedPositionMs()
             lyricsRenderer.draw(
@@ -316,7 +313,6 @@ class AuraFlowRenderer {
             }
         }
 
-        // Canvas fallback path
         if (heavy != null && !heavy.isRecycled) {
             bitmapPaint.alpha = 255
             drawCenterCrop(canvas, heavy, w, h, bgScale, bgDx, bgDy, bitmapPaint)
@@ -353,7 +349,6 @@ class AuraFlowRenderer {
             }
         }
 
-        // Specular liquid-glass rim highlight on Canvas fallback
         if (glassIntensity > 0.05f) {
             overlayPaint.style = Paint.Style.STROKE
             overlayPaint.strokeWidth = 3f

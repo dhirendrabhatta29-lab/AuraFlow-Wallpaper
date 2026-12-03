@@ -129,6 +129,12 @@ fun SettingsScreen(
         }
 
         SettingsCard(title = "AGSL Shaders & Liquid Glass") {
+            ToggleRow(
+                title = "Independent Lockscreen Style",
+                checked = settings.separateLockscreenStyle,
+                onChecked = { v -> onUpdateSettings { it.copy(separateLockscreenStyle = v) } }
+            )
+
             if (AgslShaderEngine.isSupported) {
                 ToggleRow(
                     title = "AGSL GPU Shaders (Android 13+)",
