@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AuraFlow</string>
+    <string name="wallpaper_label">AuraFlow Live</string>
+    <string name="wallpaper_description">Album-art reactive live wallpaper with smooth pause-to-blur and synced lockscreen lyrics.</string>
+    <string name="media_listener_label">AuraFlow Media Sync</string>
+</resources>

@@ -1,0 +1,3 @@
+-keep class dev.dhire.auraflow.domain.model.** { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**
