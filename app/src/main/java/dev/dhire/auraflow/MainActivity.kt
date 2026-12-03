@@ -49,6 +49,9 @@ class MainActivity : ComponentActivity() {
                     if (targetSection != null) {
                         SettingsScreen(
                             snapshot = snapshot,
+                            lyrics = lyrics,
+                            nextEvent = nextEvent,
+                            healthStats = healthStats,
                             settings = settings,
                             lyricsStatus = lyricsStatus,
                             initialSection = targetSection,

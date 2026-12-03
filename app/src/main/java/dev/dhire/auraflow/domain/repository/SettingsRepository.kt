@@ -1,7 +1,8 @@
 package dev.dhire.auraflow.domain.repository
 
 import android.content.Context
-import dev.dhire.auraflow.domain.model.DiscCorner
+import dev.dhire.auraflow.domain.model.CalendarWidgetStyle
+import dev.dhire.auraflow.domain.model.DateCalendarMode
 import dev.dhire.auraflow.domain.model.DiscStyle
 import dev.dhire.auraflow.domain.model.FallbackWallpaperMode
 import dev.dhire.auraflow.domain.model.LivingArtMode
@@ -56,21 +57,26 @@ class SettingsRepository(context: Context) {
             lyricsOffsetMs = prefs.getInt("lyrics_offset_ms", 0).coerceIn(-1500, 1500),
             showWordKaraoke = prefs.getBoolean("word_karaoke", true),
             showRomanization = prefs.getBoolean("show_romanization", true),
-            lockscreenClockStyle = LockscreenClockStyle.fromId(prefs.getString("clock_style", LockscreenClockStyle.PIXEL_STACKED.id)),
+            lockscreenClockStyle = LockscreenClockStyle.fromId(prefs.getString("clock_style", LockscreenClockStyle.IOS_LIQUID_DEPTH.id)),
             showClockDate = prefs.getBoolean("show_clock_date", true),
+            dateCalendarMode = DateCalendarMode.fromId(prefs.getString("date_cal_mode", DateCalendarMode.BS_ENGLISH.id)),
+            bsDayOffset = prefs.getInt("bs_day_offset", 0).coerceIn(-1, 1),
             clockScale = prefs.getFloat("clock_scale", 1.0f).coerceIn(0.65f, 1.45f),
             clockAnchorX = prefs.getFloat("clock_anchor_x", 0.50f).coerceIn(0.18f, 0.82f),
             clockAnchorY = prefs.getFloat("clock_anchor_y", 0.24f).coerceIn(0.12f, 0.82f),
             enableCalendarWidget = prefs.getBoolean("enable_calendar_widget", true),
+            calendarWidgetStyle = CalendarWidgetStyle.fromId(prefs.getString("cal_widget_style", CalendarWidgetStyle.BORDERLESS.id)),
             calendarAnchorX = prefs.getFloat("calendar_anchor_x", 0.50f).coerceIn(0.18f, 0.82f),
-            calendarAnchorY = prefs.getFloat("calendar_anchor_y", 0.39f).coerceIn(0.14f, 0.88f),
+            calendarAnchorY = prefs.getFloat("calendar_anchor_y", 0.40f).coerceIn(0.14f, 0.88f),
             enableWatchStats = prefs.getBoolean("enable_watch_stats", false),
             statsAnchorX = prefs.getFloat("stats_anchor_x", 0.50f).coerceIn(0.18f, 0.82f),
-            statsAnchorY = prefs.getFloat("stats_anchor_y", 0.46f).coerceIn(0.14f, 0.88f),
+            statsAnchorY = prefs.getFloat("stats_anchor_y", 0.47f).coerceIn(0.14f, 0.88f),
             enableRotatingDisc = prefs.getBoolean("enable_rotating_disc", true),
             discStyle = DiscStyle.fromId(prefs.getString("disc_style", DiscStyle.SQUIGGLE_BORDER.id)),
-            discCorner = DiscCorner.fromId(prefs.getString("disc_corner", DiscCorner.BOTTOM_LEFT.id)),
+            discAnchorX = prefs.getFloat("disc_anchor_x", 0.17f).coerceIn(0.10f, 0.90f),
+            discAnchorY = prefs.getFloat("disc_anchor_y", 0.84f).coerceIn(0.12f, 0.90f),
             discSizeScale = prefs.getFloat("disc_size_scale", 1.0f).coerceIn(0.7f, 1.4f),
+            discShadowAlpha = prefs.getFloat("disc_shadow_alpha", 0.0f).coerceIn(0f, 1f),
             discShowOnHome = prefs.getBoolean("disc_show_home", true),
             discShowOnLockscreen = prefs.getBoolean("disc_show_lock", false),
             enableHaptics = prefs.getBoolean("enable_haptics", true),
@@ -119,10 +125,13 @@ class SettingsRepository(context: Context) {
             .putBoolean("show_romanization", next.showRomanization)
             .putString("clock_style", next.lockscreenClockStyle.id)
             .putBoolean("show_clock_date", next.showClockDate)
+            .putString("date_cal_mode", next.dateCalendarMode.id)
+            .putInt("bs_day_offset", next.bsDayOffset)
             .putFloat("clock_scale", next.clockScale)
             .putFloat("clock_anchor_x", next.clockAnchorX)
             .putFloat("clock_anchor_y", next.clockAnchorY)
             .putBoolean("enable_calendar_widget", next.enableCalendarWidget)
+            .putString("cal_widget_style", next.calendarWidgetStyle.id)
             .putFloat("calendar_anchor_x", next.calendarAnchorX)
             .putFloat("calendar_anchor_y", next.calendarAnchorY)
             .putBoolean("enable_watch_stats", next.enableWatchStats)
@@ -130,8 +139,10 @@ class SettingsRepository(context: Context) {
             .putFloat("stats_anchor_y", next.statsAnchorY)
             .putBoolean("enable_rotating_disc", next.enableRotatingDisc)
             .putString("disc_style", next.discStyle.id)
-            .putString("disc_corner", next.discCorner.id)
+            .putFloat("disc_anchor_x", next.discAnchorX)
+            .putFloat("disc_anchor_y", next.discAnchorY)
             .putFloat("disc_size_scale", next.discSizeScale)
+            .putFloat("disc_shadow_alpha", next.discShadowAlpha)
             .putBoolean("disc_show_home", next.discShowOnHome)
             .putBoolean("disc_show_lock", next.discShowOnLockscreen)
             .putBoolean("enable_haptics", next.enableHaptics)

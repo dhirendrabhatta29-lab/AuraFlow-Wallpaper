@@ -17,6 +17,7 @@ import android.graphics.Typeface
 import android.os.Build
 import dev.dhire.auraflow.domain.model.CalendarEventInfo
 import dev.dhire.auraflow.domain.model.HealthStatsInfo
+import dev.dhire.auraflow.domain.model.LockscreenClockStyle
 import dev.dhire.auraflow.domain.model.LyricPayload
 import dev.dhire.auraflow.domain.model.PaletteColors
 import dev.dhire.auraflow.domain.model.PlaybackSnapshot
@@ -38,7 +39,6 @@ class AuraFlowRenderer(context: Context? = null) {
 
     private var phaseSeconds = 0f
     private var playActivityFactor = 0f
-
     private var rippleX = -1f
     private var rippleY = -1f
     private var rippleProgress = 1f
@@ -56,15 +56,11 @@ class AuraFlowRenderer(context: Context? = null) {
     private val widgetsRenderer = context?.let { LockscreenWidgetsRenderer(it) }
 
     private val agslSession: Any? by lazy {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            AgslShaderEngine.SessionShaders()
-        } else null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) AgslShaderEngine.SessionShaders() else null
     }
 
     fun triggerTouchRipple(normX: Float, normY: Float) {
-        rippleX = normX.coerceIn(0f, 1f)
-        rippleY = normY.coerceIn(0f, 1f)
-        rippleProgress = 0f
+        rippleX = normX.coerceIn(0f, 1f); rippleY = normY.coerceIn(0f, 1f); rippleProgress = 0f
     }
 
     fun render(
@@ -82,34 +78,24 @@ class AuraFlowRenderer(context: Context? = null) {
     ): Boolean {
         if (width <= 0 || height <= 0) return false
         val dt = dtSeconds.coerceIn(0.001f, 0.1f)
-        val w = width.toFloat()
-        val h = height.toFloat()
+        val w = width.toFloat(); val h = height.toFloat()
         val b = settings.brightness.coerceIn(0.20f, 1.15f)
 
         val effectivePlaying = snapshot.isPlaying && !settings.forceCalmBlur
         val targetActivity = if (effectivePlaying) 1f else 0f
-        val transitionRate = 1f - exp(-3.8f * dt)
-        playActivityFactor += (targetActivity - playActivityFactor) * transitionRate
-        if (abs(targetActivity - playActivityFactor) < 0.005f) {
-            playActivityFactor = targetActivity
-        }
-
-        if (rippleProgress < 1f) {
-            rippleProgress = (rippleProgress + dt * 1.65f).coerceAtMost(1f)
-        }
-
+        playActivityFactor += (targetActivity - playActivityFactor) * (1f - exp(-3.8f * dt))
+        if (abs(targetActivity - playActivityFactor) < 0.005f) playActivityFactor = targetActivity
+        if (rippleProgress < 1f) rippleProgress = (rippleProgress + dt * 1.65f).coerceAtMost(1f)
         phaseSeconds += dt * settings.animationSpeed * (0.08f + 0.92f * playActivityFactor)
 
         val useFallback = settings.forceFallbackPreview || snapshot.artwork == null || snapshot.artwork.isRecycled
         if (useFallback) {
             fallbackRenderer.draw(canvas, w, h, settings.fallbackMode, phaseSeconds, b)
             if (isLockscreen) {
-                widgetsRenderer?.draw(canvas, w, h, snapshot.palette, settings, nextEvent, healthStats)
+                widgetsRenderer?.drawClockOnly(canvas, w, h, snapshot.palette, settings)
+                widgetsRenderer?.drawOverlaysOnly(canvas, w, h, snapshot.palette, settings, nextEvent, healthStats)
                 if (settings.enableLockscreenLyrics) {
-                    lyricsRenderer.draw(
-                        canvas, w, h, null, lyrics, snapshot.estimatedPositionMs(),
-                        settings, dt, 0.65f + 0.35f * playActivityFactor
-                    )
+                    lyricsRenderer.draw(canvas, w, h, null, lyrics, snapshot.estimatedPositionMs(), settings, dt, 0.65f + 0.35f * playActivityFactor)
                 }
             }
             return true
@@ -120,33 +106,27 @@ class AuraFlowRenderer(context: Context? = null) {
         val useAgsl = settings.useAgslShaders && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         val activeStyle = settings.effectiveStyle(isLockscreen)
         val beatBoost = (beatEnergy * 0.25f * playActivityFactor).coerceIn(0f, 0.3f)
+        val isDepthClock = isLockscreen && settings.lockscreenClockStyle == LockscreenClockStyle.IOS_LIQUID_DEPTH
+        val depthHandledByForegroundCard = isDepthClock && playActivityFactor > 0.01f &&
+            (activeStyle == WallpaperStyle.CENTER_ARTWORK_BLUR || activeStyle == WallpaperStyle.EDITORIAL_POSTER)
 
         canvas.drawColor(snapshot.palette.background)
 
         val effB = (b + beatBoost * 0.18f).coerceIn(0.20f, 1.25f)
-        val cm = ColorMatrix(
-            floatArrayOf(
-                effB, 0f, 0f, 0f, 0f,
-                0f, effB, 0f, 0f, 0f,
-                0f, 0f, effB, 0f, 0f,
-                0f, 0f, 0f, 1f, 0f
-            )
+        bitmapPaint.colorFilter = ColorMatrixColorFilter(
+            ColorMatrix(floatArrayOf(effB, 0f, 0f, 0f, 0f, 0f, effB, 0f, 0f, 0f, 0f, 0f, effB, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
         )
-        bitmapPaint.colorFilter = ColorMatrixColorFilter(cm)
 
         if (playActivityFactor > 0.01f) {
             when (activeStyle) {
                 WallpaperStyle.BLUR -> drawBlurStyle(canvas, w, h, snapshot.palette, playActivityFactor, beatEnergy)
                 WallpaperStyle.GRADIENT -> drawGradientStyle(canvas, w, h, snapshot.palette, effB, playActivityFactor, useAgsl)
-                WallpaperStyle.ANIMATING_ARTWORK -> drawGenerativeLivingArt(
-                    canvas, w, h, snapshot.artwork, snapshot.palette, effB, settings,
-                    (playActivityFactor + beatBoost).coerceIn(0f, 1.2f), useAgsl
-                )
+                WallpaperStyle.ANIMATING_ARTWORK -> drawGenerativeLivingArt(canvas, w, h, snapshot.artwork, snapshot.palette, effB, settings, (playActivityFactor + beatBoost).coerceIn(0f, 1.2f), useAgsl)
                 WallpaperStyle.CENTER_ARTWORK_BLUR -> drawCenterArtIntoBlurStyle(
-                    canvas, w, h, snapshot.artwork, snapshot.palette, effB, settings.liquidGlassIntensity, playActivityFactor, beatEnergy, useAgsl
+                    canvas, w, h, snapshot.artwork, snapshot.palette, effB, settings, playActivityFactor, beatEnergy, useAgsl, drawDepthClockBehind = depthHandledByForegroundCard
                 )
                 WallpaperStyle.AURORA_RIBBONS -> drawAuroraRibbonsStyle(canvas, w, h, snapshot.palette, effB, playActivityFactor, beatEnergy)
-                WallpaperStyle.EDITORIAL_POSTER -> drawEditorialPosterStyle(canvas, w, h, snapshot, playActivityFactor)
+                WallpaperStyle.EDITORIAL_POSTER -> drawEditorialPosterStyle(canvas, w, h, snapshot, settings, playActivityFactor, drawDepthClockBehind = depthHandledByForegroundCard)
                 WallpaperStyle.RETRO_CRT -> drawRetroCrtStyle(canvas, w, h, snapshot.artwork, snapshot.palette, playActivityFactor, beatEnergy)
             }
         }
@@ -165,89 +145,85 @@ class AuraFlowRenderer(context: Context? = null) {
 
         bitmapPaint.colorFilter = null
 
-        if (rippleProgress < 1f && rippleX >= 0f) {
-            drawTouchRipple(canvas, w, h, snapshot.palette.primary)
+        if (rippleProgress < 1f && rippleX >= 0f) drawTouchRipple(canvas, w, h, snapshot.palette.primary)
+
+        // Draw clock on top unless already layered behind the foreground card for Depth Effect
+        if (isLockscreen && !depthHandledByForegroundCard) {
+            widgetsRenderer?.drawClockOnly(canvas, w, h, snapshot.palette, settings)
         }
 
-        discRenderer.draw(
-            canvas, w, h, snapshot.artwork, snapshot.palette, settings,
-            isLockscreen, playActivityFactor, beatEnergy, dt
-        )
+        discRenderer.draw(canvas, w, h, snapshot.artwork, snapshot.palette, settings, isLockscreen, playActivityFactor, beatEnergy, dt)
 
         if (isLockscreen) {
-            widgetsRenderer?.draw(canvas, w, h, snapshot.palette, settings, nextEvent, healthStats)
+            widgetsRenderer?.drawOverlaysOnly(canvas, w, h, snapshot.palette, settings, nextEvent, healthStats)
             if (settings.enableLockscreenLyrics) {
-                lyricsRenderer.draw(
-                    canvas, w, h, heavyBlurredArtwork ?: softBlurredArtwork, lyrics,
-                    snapshot.estimatedPositionMs(), settings, dt, 0.55f + 0.45f * playActivityFactor
-                )
+                lyricsRenderer.draw(canvas, w, h, heavyBlurredArtwork ?: softBlurredArtwork, lyrics, snapshot.estimatedPositionMs(), settings, dt, 0.55f + 0.45f * playActivityFactor)
             }
         }
 
         return effectivePlaying || playActivityFactor > 0.01f || rippleProgress < 1f || isLockscreen
     }
 
-    private fun drawAuroraRibbonsStyle(canvas: Canvas, w: Float, h: Float, palette: PaletteColors, brightness: Float, activity: Float, beatEnergy: Float) {
-        overlayPaint.shader = LinearGradient(
-            0f, 0f, 0f, h,
-            intArrayOf(Color.rgb(6, 10, 22), palette.background, Color.rgb(8, 12, 24)),
-            floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
-        )
-        canvas.drawRect(0f, 0f, w, h, overlayPaint)
-        overlayPaint.shader = null
+    private fun drawCenterArtIntoBlurStyle(
+        canvas: Canvas, w: Float, h: Float, artwork: Bitmap?, palette: PaletteColors,
+        brightness: Float, settings: WallpaperSettings, activity: Float, beatEnergy: Float,
+        useAgsl: Boolean, drawDepthClockBehind: Boolean
+    ) {
+        val heavy = heavyBlurredArtwork ?: softBlurredArtwork
+        val t = phaseSeconds
+        val bgScale = 1.18f + 0.04f * sin(t * 0.4f) * activity
+        val bgDx = sin(t * 0.32f) * w * 0.03f * activity
+        val bgDy = cos(t * 0.28f) * h * 0.025f * activity
 
-        val ribbons = listOf(palette.primary, palette.tertiary, palette.secondary)
-        for ((idx, col) in ribbons.withIndex()) {
-            val t = phaseSeconds * (0.45f + idx * 0.14f)
-            val baseY = h * (0.24f + idx * 0.19f)
-            val ribbonH = h * (0.26f + beatEnergy * 0.08f)
-            val path = Path()
-            val steps = 20
-            path.moveTo(0f, baseY + ribbonH)
-            for (s in 0..steps) {
-                val x = (s.toFloat() / steps.toFloat()) * w
-                val y = baseY + sin(x * 0.006f + t + idx * 1.4f) * (58f * activity) + cos(x * 0.011f - t * 0.7f) * (28f * activity)
-                path.lineTo(x, y)
+        val art = artwork
+        val cardSize = min(w, h) * (0.64f + (0.04f * (0.5f + 0.5f * sin(t * 0.55f)) + beatEnergy * 0.03f) * activity)
+        val cx = w * 0.5f; val cy = h * 0.46f; val half = cardSize * 0.5f; val corner = cardSize * 0.15f
+        dstRect.set(cx - half, cy - half, cx + half, cy + half)
+
+        if (drawDepthClockBehind) {
+            // 1. Blurred backdrop first, 2. Depth Clock behind album art, 3. Crisp Album Art Card on top!
+            if (heavy != null && !heavy.isRecycled) {
+                bitmapPaint.alpha = 255
+                drawCenterCrop(canvas, heavy, w, h, bgScale, bgDx, bgDy, bitmapPaint)
             }
-            path.lineTo(w, baseY + ribbonH * 1.4f)
-            path.close()
-            val alpha = ((125 + beatEnergy * 55) * brightness.coerceAtMost(1f)).toInt().coerceIn(40, 200)
-            overlayPaint.shader = LinearGradient(
-                0f, baseY - 60f, 0f, baseY + ribbonH * 1.2f,
-                intArrayOf(Color.argb(alpha, Color.red(col), Color.green(col), Color.blue(col)), Color.TRANSPARENT),
-                floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
-            )
-            canvas.drawPath(path, overlayPaint)
-            overlayPaint.shader = null
+            bitmapPaint.colorFilter = null
+            widgetsRenderer?.drawClockOnly(canvas, w, h, palette, settings)
+            if (art != null && !art.isRecycled) {
+                canvas.save()
+                clipPath.reset(); clipPath.addRoundRect(dstRect, corner, corner, Path.Direction.CW); canvas.clipPath(clipPath)
+                srcRect.set(0, 0, art.width, art.height); canvas.drawBitmap(art, srcRect, dstRect, bitmapPaint)
+                canvas.restore()
+            }
+            return
         }
+
+        if (useAgsl && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && art != null && !art.isRecycled && heavy != null && !heavy.isRecycled) {
+            val shaders = agslSession as? AgslShaderEngine.SessionShaders
+            if (shaders != null && shaders.drawLiquidGlassCenterCard(canvas, w, h, heavy, art, dstRect, corner, t, activity, settings.liquidGlassIntensity, brightness, bgScale, bgDx, bgDy)) return
+        }
+        if (heavy != null && !heavy.isRecycled) { bitmapPaint.alpha = 255; drawCenterCrop(canvas, heavy, w, h, bgScale, bgDx, bgDy, bitmapPaint) }
+        if (art == null || art.isRecycled) return
+        canvas.save(); clipPath.reset(); clipPath.addRoundRect(dstRect, corner, corner, Path.Direction.CW); canvas.clipPath(clipPath)
+        srcRect.set(0, 0, art.width, art.height); canvas.drawBitmap(art, srcRect, dstRect, bitmapPaint); canvas.restore()
     }
 
-    private fun drawEditorialPosterStyle(canvas: Canvas, w: Float, h: Float, snapshot: PlaybackSnapshot, activity: Float) {
+    private fun drawEditorialPosterStyle(canvas: Canvas, w: Float, h: Float, snapshot: PlaybackSnapshot, settings: WallpaperSettings, activity: Float, drawDepthClockBehind: Boolean) {
         val heavy = heavyBlurredArtwork ?: softBlurredArtwork
-        if (heavy != null && !heavy.isRecycled) {
-            bitmapPaint.alpha = 185
-            drawCenterCrop(canvas, heavy, w, h, 1.15f, 0f, 0f, bitmapPaint)
-            bitmapPaint.alpha = 255
-        }
+        if (heavy != null && !heavy.isRecycled) { bitmapPaint.alpha = 185; drawCenterCrop(canvas, heavy, w, h, 1.15f, 0f, 0f, bitmapPaint); bitmapPaint.alpha = 255 }
         canvas.drawColor(Color.argb(120, 8, 8, 14))
+        if (drawDepthClockBehind) {
+            widgetsRenderer?.drawClockOnly(canvas, w, h, snapshot.palette, settings)
+        }
         val art = snapshot.artwork
-        val cardW = w * 0.78f
-        val left = (w - cardW) * 0.5f
-        val top = h * 0.22f
+        val cardW = w * 0.78f; val left = (w - cardW) * 0.5f; val top = h * 0.28f
         dstRect.set(left, top, left + cardW, top + cardW)
         if (art != null && !art.isRecycled) {
-            canvas.save()
-            clipPath.reset()
-            clipPath.addRoundRect(dstRect, 32f, 32f, Path.Direction.CW)
-            canvas.clipPath(clipPath)
-            srcRect.set(0, 0, art.width, art.height)
-            canvas.drawBitmap(art, srcRect, dstRect, bitmapPaint)
-            canvas.restore()
+            canvas.save(); clipPath.reset(); clipPath.addRoundRect(dstRect, 32f, 32f, Path.Direction.CW); canvas.clipPath(clipPath)
+            srcRect.set(0, 0, art.width, art.height); canvas.drawBitmap(art, srcRect, dstRect, bitmapPaint); canvas.restore()
         }
         textPaint.color = Color.argb((235 * activity).toInt().coerceIn(80, 255), 255, 255, 255)
         textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        textPaint.textSize = (w * 0.056f).coerceIn(32f, 64f)
-        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.textSize = (w * 0.056f).coerceIn(32f, 64f); textPaint.textAlign = Paint.Align.LEFT
         canvas.drawText(snapshot.track.title.ifBlank { "AuraFlow" }.take(26), left, dstRect.bottom + textPaint.textSize * 1.45f, textPaint)
         textPaint.color = Color.argb((170 * activity).toInt().coerceIn(60, 190), 230, 235, 248)
         textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
@@ -255,29 +231,38 @@ class AuraFlowRenderer(context: Context? = null) {
         canvas.drawText(snapshot.track.artist.ifBlank { "Now Playing" }.take(34), left, dstRect.bottom + textPaint.textSize * 3.25f, textPaint)
     }
 
+    private fun drawAuroraRibbonsStyle(canvas: Canvas, w: Float, h: Float, palette: PaletteColors, brightness: Float, activity: Float, beatEnergy: Float) {
+        overlayPaint.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(Color.rgb(6, 10, 22), palette.background, Color.rgb(8, 12, 24)), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, overlayPaint); overlayPaint.shader = null
+        val ribbons = listOf(palette.primary, palette.tertiary, palette.secondary)
+        for ((idx, col) in ribbons.withIndex()) {
+            val t = phaseSeconds * (0.45f + idx * 0.14f); val baseY = h * (0.24f + idx * 0.19f); val ribbonH = h * (0.26f + beatEnergy * 0.08f)
+            val path = Path(); path.moveTo(0f, baseY + ribbonH)
+            for (s in 0..20) {
+                val x = (s / 20f) * w
+                path.lineTo(x, baseY + sin(x * 0.006f + t + idx * 1.4f) * (58f * activity) + cos(x * 0.011f - t * 0.7f) * (28f * activity))
+            }
+            path.lineTo(w, baseY + ribbonH * 1.4f); path.close()
+            val alpha = ((125 + beatEnergy * 55) * brightness.coerceAtMost(1f)).toInt().coerceIn(40, 200)
+            overlayPaint.shader = LinearGradient(0f, baseY - 60f, 0f, baseY + ribbonH * 1.2f, intArrayOf(Color.argb(alpha, Color.red(col), Color.green(col), Color.blue(col)), Color.TRANSPARENT), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
+            canvas.drawPath(path, overlayPaint); overlayPaint.shader = null
+        }
+    }
+
     private fun drawRetroCrtStyle(canvas: Canvas, w: Float, h: Float, artwork: Bitmap?, palette: PaletteColors, activity: Float, beatEnergy: Float) {
         val art = artwork ?: softBlurredArtwork ?: return
         if (art.isRecycled) return
         bitmapPaint.alpha = 235
         drawCenterCrop(canvas, art, w, h, 1.10f + beatEnergy * 0.03f, sin(phaseSeconds * 0.35f) * w * 0.025f * activity, cos(phaseSeconds * 0.28f) * h * 0.02f * activity, bitmapPaint)
-        overlayPaint.color = Color.argb(46, 0, 0, 0)
-        overlayPaint.strokeWidth = 2.2f
-        var y = 0f
-        while (y < h) { canvas.drawLine(0f, y, w, y, overlayPaint); y += 7f }
-        overlayPaint.shader = RadialGradient(
-            w * 0.5f, h * 0.5f, max(w, h) * 0.68f,
-            intArrayOf(Color.argb((28 + beatEnergy * 25).toInt(), Color.red(palette.primary), Color.green(palette.primary), Color.blue(palette.primary)), Color.argb(165, 4, 4, 8)),
-            floatArrayOf(0.45f, 1f), Shader.TileMode.CLAMP
-        )
-        canvas.drawRect(0f, 0f, w, h, overlayPaint)
-        overlayPaint.shader = null
+        overlayPaint.color = Color.argb(46, 0, 0, 0); overlayPaint.strokeWidth = 2.2f
+        var y = 0f; while (y < h) { canvas.drawLine(0f, y, w, y, overlayPaint); y += 7f }
+        overlayPaint.shader = RadialGradient(w * 0.5f, h * 0.5f, max(w, h) * 0.68f, intArrayOf(Color.argb((28 + beatEnergy * 25).toInt(), Color.red(palette.primary), Color.green(palette.primary), Color.blue(palette.primary)), Color.argb(165, 4, 4, 8)), floatArrayOf(0.45f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, overlayPaint); overlayPaint.shader = null
     }
 
     private fun drawBlurStyle(canvas: Canvas, w: Float, h: Float, palette: PaletteColors, activity: Float, beatEnergy: Float) {
-        val soft = softBlurredArtwork
-        val heavy = heavyBlurredArtwork
-        val driftX = sin(phaseSeconds * 0.55f) * w * 0.045f * activity
-        val driftY = cos(phaseSeconds * 0.42f) * h * 0.035f * activity
+        val soft = softBlurredArtwork; val heavy = heavyBlurredArtwork
+        val driftX = sin(phaseSeconds * 0.55f) * w * 0.045f * activity; val driftY = cos(phaseSeconds * 0.42f) * h * 0.035f * activity
         val zoom = 1.16f + (sin(phaseSeconds * 0.35f) * 0.05f + beatEnergy * 0.035f) * activity
         if (heavy != null && !heavy.isRecycled) { bitmapPaint.alpha = 255; drawCenterCrop(canvas, heavy, w, h, zoom, driftX, driftY, bitmapPaint) }
         if (soft != null && !soft.isRecycled) { bitmapPaint.alpha = (120 * activity).toInt().coerceIn(0, 150); drawCenterCrop(canvas, soft, w, h, zoom + 0.06f, -driftX * 0.7f, -driftY * 0.7f, bitmapPaint); bitmapPaint.alpha = 255 }
@@ -290,20 +275,13 @@ class AuraFlowRenderer(context: Context? = null) {
             if (shaders != null && shaders.drawFluidMesh(canvas, w, h, phaseSeconds, activity, brightness, palette)) return
         }
         val t = phaseSeconds * 0.65f
-        overlayPaint.shader = LinearGradient(
-            w * (0.25f + 0.22f * sin(t)), h * (0.22f + 0.18f * cos(t * 0.8f)),
-            w * (0.75f + 0.20f * cos(t * 0.9f)), h * (0.78f + 0.16f * sin(t * 0.7f)),
-            intArrayOf(palette.background, palette.secondary, palette.primary, palette.tertiary),
-            floatArrayOf(0f, 0.35f, 0.72f, 1f), Shader.TileMode.CLAMP
-        )
+        overlayPaint.shader = LinearGradient(w * (0.25f + 0.22f * sin(t)), h * (0.22f + 0.18f * cos(t * 0.8f)), w * (0.75f + 0.20f * cos(t * 0.9f)), h * (0.78f + 0.16f * sin(t * 0.7f)), intArrayOf(palette.background, palette.secondary, palette.primary, palette.tertiary), floatArrayOf(0f, 0.35f, 0.72f, 1f), Shader.TileMode.CLAMP)
         overlayPaint.alpha = (255 * brightness.coerceAtMost(1f)).toInt().coerceIn(60, 255)
-        canvas.drawRect(0f, 0f, w, h, overlayPaint)
-        overlayPaint.shader = null
+        canvas.drawRect(0f, 0f, w, h, overlayPaint); overlayPaint.shader = null
     }
 
     private fun drawGenerativeLivingArt(canvas: Canvas, w: Float, h: Float, artwork: Bitmap?, palette: PaletteColors, brightness: Float, settings: WallpaperSettings, activity: Float, useAgsl: Boolean) {
-        val art = artwork ?: softBlurredArtwork
-        val blur = softBlurredArtwork ?: art
+        val art = artwork ?: softBlurredArtwork; val blur = softBlurredArtwork ?: art
         if (useAgsl && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && art != null && !art.isRecycled && blur != null && !blur.isRecycled) {
             val shaders = agslSession as? AgslShaderEngine.SessionShaders
             if (shaders != null && shaders.drawLivingArtMode(canvas, w, h, art, blur, palette, settings.livingArtMode, settings.livingArtDensity, phaseSeconds, activity, brightness)) return
@@ -311,63 +289,32 @@ class AuraFlowRenderer(context: Context? = null) {
         LivingArtCanvasFallback.draw(canvas, w, h, art, blur, palette, settings.livingArtMode, settings.livingArtDensity, phaseSeconds, activity, brightness)
     }
 
-    private fun drawCenterArtIntoBlurStyle(canvas: Canvas, w: Float, h: Float, artwork: Bitmap?, palette: PaletteColors, brightness: Float, glassIntensity: Float, activity: Float, beatEnergy: Float, useAgsl: Boolean) {
-        val heavy = heavyBlurredArtwork ?: softBlurredArtwork
-        val t = phaseSeconds
-        val bgScale = 1.18f + 0.04f * sin(t * 0.4f) * activity
-        val bgDx = sin(t * 0.32f) * w * 0.03f * activity
-        val bgDy = cos(t * 0.28f) * h * 0.025f * activity
-        val art = artwork
-        val cardSize = min(w, h) * (0.64f + (0.04f * (0.5f + 0.5f * sin(t * 0.55f)) + beatEnergy * 0.03f) * activity)
-        val cx = w * 0.5f; val cy = h * 0.45f; val half = cardSize * 0.5f; val corner = cardSize * 0.15f
-        dstRect.set(cx - half, cy - half, cx + half, cy + half)
-
-        if (useAgsl && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && art != null && !art.isRecycled && heavy != null && !heavy.isRecycled) {
-            val shaders = agslSession as? AgslShaderEngine.SessionShaders
-            if (shaders != null && shaders.drawLiquidGlassCenterCard(canvas, w, h, heavy, art, dstRect, corner, t, activity, glassIntensity, brightness, bgScale, bgDx, bgDy)) return
-        }
-        if (heavy != null && !heavy.isRecycled) { bitmapPaint.alpha = 255; drawCenterCrop(canvas, heavy, w, h, bgScale, bgDx, bgDy, bitmapPaint) }
-        if (art == null || art.isRecycled) return
-        canvas.save()
-        clipPath.reset(); clipPath.addRoundRect(dstRect, corner, corner, Path.Direction.CW); canvas.clipPath(clipPath)
-        srcRect.set(0, 0, art.width, art.height); canvas.drawBitmap(art, srcRect, dstRect, bitmapPaint)
-        canvas.restore()
-    }
-
     private fun drawTouchRipple(canvas: Canvas, w: Float, h: Float, accentColor: Int) {
-        val cx = w * rippleX; val cy = h * rippleY
-        val radius = min(w, h) * 0.45f * (0.12f + 0.88f * rippleProgress)
+        val cx = w * rippleX; val cy = h * rippleY; val radius = min(w, h) * 0.45f * (0.12f + 0.88f * rippleProgress)
         val alpha = ((1f - rippleProgress) * 95f).toInt().coerceIn(0, 95)
-        overlayPaint.shader = RadialGradient(
-            cx, cy, radius.coerceAtLeast(1f),
-            intArrayOf(Color.TRANSPARENT, Color.argb(alpha, 255, 255, 255), Color.argb((alpha * 0.6f).toInt(), Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)), Color.TRANSPARENT),
-            floatArrayOf(0f, 0.65f, 0.86f, 1f), Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(cx, cy, radius, overlayPaint)
-        overlayPaint.shader = null
+        overlayPaint.shader = RadialGradient(cx, cy, radius.coerceAtLeast(1f), intArrayOf(Color.TRANSPARENT, Color.argb(alpha, 255, 255, 255), Color.argb((alpha * 0.6f).toInt(), Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)), Color.TRANSPARENT), floatArrayOf(0f, 0.65f, 0.86f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, radius, overlayPaint); overlayPaint.shader = null
     }
 
     private fun drawAmbientGlowOrb(canvas: Canvas, w: Float, h: Float, color: Int, normX: Float, normY: Float, normRadius: Float, alpha: Float) {
         if (alpha <= 0.01f) return
         val cx = w * normX; val cy = h * normY; val r = max(w, h) * normRadius
         overlayPaint.shader = RadialGradient(cx, cy, r, intArrayOf(Color.argb((alpha * 255).toInt().coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color)), Color.TRANSPARENT), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
-        canvas.drawCircle(cx, cy, r, overlayPaint)
-        overlayPaint.shader = null
+        canvas.drawCircle(cx, cy, r, overlayPaint); overlayPaint.shader = null
     }
 
     private fun drawCenterCrop(canvas: Canvas, bitmap: Bitmap, viewW: Float, viewH: Float, scale: Float, dx: Float, dy: Float, paint: Paint) {
         val bw = bitmap.width.toFloat().coerceAtLeast(1f); val bh = bitmap.height.toFloat().coerceAtLeast(1f)
         val baseScale = max(viewW / bw, viewH / bh) * scale
         val drawW = bw * baseScale; val drawH = bh * baseScale
-        val left = (viewW - drawW) * 0.5f + dx; val top = (viewH - drawH) * 0.5f + dy
-        srcRect.set(0, 0, bitmap.width, bitmap.height); dstRect.set(left, top, left + drawW, top + drawH)
+        srcRect.set(0, 0, bitmap.width, bitmap.height)
+        dstRect.set((viewW - drawW) * 0.5f + dx, (viewH - drawH) * 0.5f + dy, (viewW + drawW) * 0.5f + dx, (viewH + drawH) * 0.5f + dy)
         canvas.drawBitmap(bitmap, srcRect, dstRect, paint)
     }
 
     private fun ensureBlurBitmaps(source: Bitmap?, pausedBlurIntensity: Float) {
         if (source == null || source.isRecycled) return
-        val id = System.identityHashCode(source)
-        val blurKey = (pausedBlurIntensity * 20).toInt()
+        val id = System.identityHashCode(source); val blurKey = (pausedBlurIntensity * 20).toInt()
         if (id == cachedSourceArtworkId && blurKey == cachedBlurIntensityKey) return
         cachedSourceArtworkId = id; cachedBlurIntensityKey = blurKey
         softBlurredArtwork = FastBlurUtil.createBlurredCopy(source, targetMaxDim = 136, radius = 9)

@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -30,7 +31,7 @@ import dev.dhire.auraflow.wallpaper.AuraFlowRenderer
 import kotlin.math.abs
 import kotlin.math.hypot
 
-private enum class DragTarget { NONE, CLOCK, CALENDAR, STATS, LYRICS }
+private enum class DragTarget { NONE, CLOCK, CALENDAR, STATS, LYRICS, DISC }
 
 @Composable
 fun LiveWallpaperPreview(
@@ -48,7 +49,7 @@ fun LiveWallpaperPreview(
     val view = LocalView.current
     val renderer = remember { AuraFlowRenderer(context) }
 
-    var frameTick by remember { mutableLongStateOf(0L) }
+    val frameTickState = remember { mutableLongStateOf(0L) }
     var lastDeltaSec by remember { mutableFloatStateOf(0.016f) }
     var dragX by remember { mutableFloatStateOf(0f) }
     var dragY by remember { mutableFloatStateOf(0f) }
@@ -62,7 +63,7 @@ fun LiveWallpaperPreview(
                     lastDeltaSec = ((now - prevNanos) / 1_000_000_000f).coerceIn(0.004f, 0.1f)
                 }
                 prevNanos = now
-                frameTick = now
+                frameTickState.longValue = now
             }
         }
     }
@@ -70,14 +71,12 @@ fun LiveWallpaperPreview(
     Canvas(
         modifier = modifier
             .fillMaxSize()
+            .graphicsLayer { }
             .pointerInput(settings.enableHaptics) {
                 detectTapGestures { offset ->
                     if (size.width > 0 && size.height > 0) {
                         AuraHaptics.tick(view, settings.enableHaptics)
-                        renderer.triggerTouchRipple(
-                            offset.x / size.width.toFloat(),
-                            offset.y / size.height.toFloat()
-                        )
+                        renderer.triggerTouchRipple(offset.x / size.width.toFloat(), offset.y / size.height.toFloat())
                     }
                 }
             }
@@ -90,10 +89,12 @@ fun LiveWallpaperPreview(
                         val nx = startOffset.x / w
                         val ny = startOffset.y / h
 
-                        activeTarget = if (!previewLockscreen) {
-                            DragTarget.NONE
-                        } else {
-                            val candidates = mutableListOf<Pair<DragTarget, Float>>()
+                        val candidates = mutableListOf<Pair<DragTarget, Float>>()
+                        val discVisible = settings.enableRotatingDisc && (if (previewLockscreen) settings.discShowOnLockscreen else settings.discShowOnHome)
+                        if (discVisible) {
+                            candidates.add(DragTarget.DISC to hypot(nx - settings.discAnchorX, ny - settings.discAnchorY))
+                        }
+                        if (previewLockscreen) {
                             if (settings.enableLockscreenLyrics) {
                                 candidates.add(DragTarget.LYRICS to hypot(nx - settings.lyricsAnchorX, ny - settings.lyricsVerticalAnchor))
                             }
@@ -106,56 +107,42 @@ fun LiveWallpaperPreview(
                             if (settings.enableWatchStats) {
                                 candidates.add(DragTarget.STATS to hypot(nx - settings.statsAnchorX, ny - settings.statsAnchorY))
                             }
-                            val nearest = candidates.minByOrNull { it.second }
-                            if (nearest != null && nearest.second <= 0.16f) {
-                                AuraHaptics.click(view, settings.enableHaptics)
-                                nearest.first
-                            } else DragTarget.NONE
                         }
+                        val nearest = candidates.minByOrNull { it.second }
+                        activeTarget = if (nearest != null && nearest.second <= 0.16f) {
+                            AuraHaptics.click(view, settings.enableHaptics)
+                            nearest.first
+                        } else DragTarget.NONE
                     },
                     onDragEnd = {
                         if (activeTarget == DragTarget.NONE && abs(dragX) > 75f && abs(dragX) > abs(dragY)) {
                             AuraHaptics.click(view, settings.enableHaptics)
                             onSwipeStyle(if (dragX > 0f) -1 else 1)
                         }
-                        dragX = 0f; dragY = 0f
-                        activeTarget = DragTarget.NONE
+                        dragX = 0f; dragY = 0f; activeTarget = DragTarget.NONE
                     },
-                    onDragCancel = {
-                        dragX = 0f; dragY = 0f
-                        activeTarget = DragTarget.NONE
-                    }
+                    onDragCancel = { dragX = 0f; dragY = 0f; activeTarget = DragTarget.NONE }
                 ) { change, dragAmount ->
                     change.consume()
-                    dragX += dragAmount.x
-                    dragY += dragAmount.y
+                    dragX += dragAmount.x; dragY += dragAmount.y
                     if (activeTarget != DragTarget.NONE && size.width > 0 && size.height > 0) {
                         val dx = dragAmount.x / size.width.toFloat()
                         val dy = dragAmount.y / size.height.toFloat()
                         when (activeTarget) {
+                            DragTarget.DISC -> onUpdateSettings {
+                                it.copy(discAnchorX = (it.discAnchorX + dx).coerceIn(0.10f, 0.90f), discAnchorY = (it.discAnchorY + dy).coerceIn(0.12f, 0.90f))
+                            }
                             DragTarget.LYRICS -> onUpdateSettings {
-                                it.copy(
-                                    lyricsAnchorX = (it.lyricsAnchorX + dx).coerceIn(0.18f, 0.82f),
-                                    lyricsVerticalAnchor = (it.lyricsVerticalAnchor + dy).coerceIn(0.22f, 0.88f)
-                                )
+                                it.copy(lyricsAnchorX = (it.lyricsAnchorX + dx).coerceIn(0.18f, 0.82f), lyricsVerticalAnchor = (it.lyricsVerticalAnchor + dy).coerceIn(0.22f, 0.88f))
                             }
                             DragTarget.CLOCK -> onUpdateSettings {
-                                it.copy(
-                                    clockAnchorX = (it.clockAnchorX + dx).coerceIn(0.18f, 0.82f),
-                                    clockAnchorY = (it.clockAnchorY + dy).coerceIn(0.12f, 0.82f)
-                                )
+                                it.copy(clockAnchorX = (it.clockAnchorX + dx).coerceIn(0.18f, 0.82f), clockAnchorY = (it.clockAnchorY + dy).coerceIn(0.12f, 0.82f))
                             }
                             DragTarget.CALENDAR -> onUpdateSettings {
-                                it.copy(
-                                    calendarAnchorX = (it.calendarAnchorX + dx).coerceIn(0.18f, 0.82f),
-                                    calendarAnchorY = (it.calendarAnchorY + dy).coerceIn(0.14f, 0.88f)
-                                )
+                                it.copy(calendarAnchorX = (it.calendarAnchorX + dx).coerceIn(0.18f, 0.82f), calendarAnchorY = (it.calendarAnchorY + dy).coerceIn(0.14f, 0.88f))
                             }
                             DragTarget.STATS -> onUpdateSettings {
-                                it.copy(
-                                    statsAnchorX = (it.statsAnchorX + dx).coerceIn(0.18f, 0.82f),
-                                    statsAnchorY = (it.statsAnchorY + dy).coerceIn(0.14f, 0.88f)
-                                )
+                                it.copy(statsAnchorX = (it.statsAnchorX + dx).coerceIn(0.18f, 0.82f), statsAnchorY = (it.statsAnchorY + dy).coerceIn(0.14f, 0.88f))
                             }
                             DragTarget.NONE -> Unit
                         }
@@ -163,8 +150,9 @@ fun LiveWallpaperPreview(
                 }
             }
     ) {
+        // Read inside draw scope only -> zero layout recomposition!
         @Suppress("UNUSED_VARIABLE")
-        val tick = frameTick
+        val tick = frameTickState.longValue
         drawIntoCanvas { composeCanvas ->
             renderer.render(
                 canvas = composeCanvas.nativeCanvas,

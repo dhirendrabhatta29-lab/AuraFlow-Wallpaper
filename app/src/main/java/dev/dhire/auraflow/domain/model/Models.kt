@@ -24,7 +24,7 @@ enum class WallpaperStyle(
 }
 
 enum class LivingArtMode(val id: String, val label: String) {
-    PIXEL_RIPPLES("pixel_ripples", "Pixel Ripples"),
+    PIXEL_RIPPLES("pixel_ripples", "Pixel Shift"),
     VORONOI_GLASS("voronoi_glass", "Voronoi Glass"),
     HALFTONE_WAVE("halftone_wave", "Halftone Pulse"),
     CHROMATIC_SILK("chromatic_silk", "Chromatic Silk"),
@@ -85,30 +85,55 @@ enum class DiscStyle(val id: String, val label: String) {
     }
 }
 
-enum class DiscCorner(val id: String, val label: String) {
-    BOTTOM_LEFT("bottom_left", "Bottom Left"),
-    BOTTOM_RIGHT("bottom_right", "Bottom Right"),
-    TOP_LEFT("top_left", "Top Left"),
-    TOP_RIGHT("top_right", "Top Right");
+enum class DateCalendarMode(val id: String, val label: String) {
+    BS_ENGLISH("bs_en", "Bikram Sambat"),
+    BS_NEPALI("bs_np", "नेपाली (BS)"),
+    GREGORIAN("gregorian", "Gregorian");
 
     companion object {
-        fun fromId(id: String?): DiscCorner =
-            entries.firstOrNull { it.id == id } ?: BOTTOM_LEFT
+        fun fromId(id: String?): DateCalendarMode =
+            entries.firstOrNull { it.id == id } ?: BS_ENGLISH
+    }
+}
+
+enum class CalendarWidgetStyle(val id: String, val label: String) {
+    BORDERLESS("borderless", "Borderless"),
+    STACKED_GLASS("stacked_glass", "Stacked Glass"),
+    COMPACT_PILL("pill", "Frosted Pill"),
+    MINIMAL_ACCENT("accent", "Accent Bar");
+
+    companion object {
+        fun fromId(id: String?): CalendarWidgetStyle =
+            entries.firstOrNull { it.id == id } ?: BORDERLESS
     }
 }
 
 enum class LockscreenClockStyle(val id: String, val label: String) {
     NONE("none", "Off"),
+    IOS_LIQUID_DEPTH("ios_liquid_depth", "iOS Liquid (Depth)"),
+    IOS_LONG("ios_long", "iOS Long"),
+    COLOROS_BOLD("coloros_bold", "ColorOS Bold"),
     PIXEL_STACKED("pixel_stacked", "Pixel Stacked"),
     PIXEL_PILL("pixel_pill", "Pixel Minimal"),
     KWGT_XOS3("kwgt_xos3", "XOS3 Bitmap"),
+    WORD_CLOCK("word_clock", "Word Clock"),
+    BUBBLE_POP("bubble_pop", "Bubble Pop"),
+    BINARY_MATRIX("binary_matrix", "Binary Matrix"),
+    NEON_OUTLINE("neon_outline", "Neon Outline"),
+    VERTICAL_SPLIT("vertical_split", "Vertical Split"),
+    RETRO_FLIP("retro_flip", "Retro Flip"),
+    DOT_MATRIX("dot_matrix", "Dot Matrix"),
+    GLASS_CAPSULE("glass_capsule", "Glass Capsule"),
+    EDITORIAL_SERIF("editorial_serif", "Editorial Serif"),
     NOTHING_ANALOG("nothing_analog", "Nothing Analog"),
     ENDURANCE_RING("endurance_ring", "Endurance Dial"),
-    FIELD_WATCH("field_watch", "Field Watch");
+    FIELD_WATCH("field_watch", "Field Watch"),
+    SWISS_RAIL("swiss_rail", "Swiss Rail"),
+    ORBIT_SOLAR("orbit_solar", "Orbit Solar");
 
     companion object {
         fun fromId(id: String?): LockscreenClockStyle =
-            entries.firstOrNull { it.id == id } ?: PIXEL_STACKED
+            entries.firstOrNull { it.id == id } ?: IOS_LIQUID_DEPTH
     }
 }
 
@@ -207,13 +232,13 @@ data class WallpaperSettings(
     val fallbackMode: FallbackWallpaperMode = FallbackWallpaperMode.TIME_OF_DAY_SKY,
     val forceFallbackPreview: Boolean = false,
     val qsTileAction: QsTileAction = QsTileAction.CYCLE_STYLE,
-    // Lockscreen Lyrics + Custom TTF Font + Free X/Y Position
+    // Lockscreen Lyrics
     val enableLockscreenLyrics: Boolean = true,
     val enableOverlayFallback: Boolean = false,
     val lyricsBackdropDarkness: Float = 0.34f,
     val lyricsBackdropSoftness: Float = 0.75f,
-    val lyricsAnchorX: Float = 0.50f,              // 0.18f .. 0.82f
-    val lyricsVerticalAnchor: Float = 0.74f,       // 0.22f .. 0.88f
+    val lyricsAnchorX: Float = 0.50f,
+    val lyricsVerticalAnchor: Float = 0.74f,
     val lyricsFontSizeScale: Float = 1.0f,
     val lyricsFontWeight: LyricFontWeight = LyricFontWeight.BOLD,
     val customLyricFontPath: String = "",
@@ -221,26 +246,31 @@ data class WallpaperSettings(
     val lyricsOffsetMs: Int = 0,
     val showWordKaraoke: Boolean = true,
     val showRomanization: Boolean = true,
-    // Lockscreen Clock, Date, Calendar Event & Watch-Face Stats (Free Moveable!)
-    val lockscreenClockStyle: LockscreenClockStyle = LockscreenClockStyle.PIXEL_STACKED,
+    // Lockscreen Clock, Bikram Sambat Date, Calendar Event Styles & Stats
+    val lockscreenClockStyle: LockscreenClockStyle = LockscreenClockStyle.IOS_LIQUID_DEPTH,
     val showClockDate: Boolean = true,
+    val dateCalendarMode: DateCalendarMode = DateCalendarMode.BS_ENGLISH,
+    val bsDayOffset: Int = 0,
     val clockScale: Float = 1.0f,
     val clockAnchorX: Float = 0.50f,
     val clockAnchorY: Float = 0.24f,
     val enableCalendarWidget: Boolean = true,
+    val calendarWidgetStyle: CalendarWidgetStyle = CalendarWidgetStyle.BORDERLESS,
     val calendarAnchorX: Float = 0.50f,
-    val calendarAnchorY: Float = 0.39f,
+    val calendarAnchorY: Float = 0.40f,
     val enableWatchStats: Boolean = false,
     val statsAnchorX: Float = 0.50f,
-    val statsAnchorY: Float = 0.46f,
-    // Rotating Mini Disc
+    val statsAnchorY: Float = 0.47f,
+    // Rotating Mini Disc (Free X/Y draggable + zero background shade by default)
     val enableRotatingDisc: Boolean = true,
     val discStyle: DiscStyle = DiscStyle.SQUIGGLE_BORDER,
-    val discCorner: DiscCorner = DiscCorner.BOTTOM_LEFT,
+    val discAnchorX: Float = 0.17f,
+    val discAnchorY: Float = 0.84f,
     val discSizeScale: Float = 1.0f,
+    val discShadowAlpha: Float = 0.0f,
     val discShowOnHome: Boolean = true,
     val discShowOnLockscreen: Boolean = false,
-    // Haptics
+    // Haptics & Providers
     val enableHaptics: Boolean = true,
     val enabledProviders: List<String> = listOf("better_lyrics", "lrclib", "netease", "kugou", "lyriclib"),
     val betterLyricsEndpoint: String = "https://lyrics-api.boidu.dev/getLyrics",
