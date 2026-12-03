@@ -1,7 +1,7 @@
 package dev.dhire.auraflow.ui.home
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -20,6 +21,7 @@ import dev.dhire.auraflow.domain.model.LyricPayload
 import dev.dhire.auraflow.domain.model.PlaybackSnapshot
 import dev.dhire.auraflow.domain.model.WallpaperSettings
 import dev.dhire.auraflow.wallpaper.AuraFlowRenderer
+import kotlin.math.abs
 
 @Composable
 fun LiveWallpaperPreview(
@@ -28,12 +30,16 @@ fun LiveWallpaperPreview(
     settings: WallpaperSettings,
     previewLockscreen: Boolean,
     onSwipeStyle: (Int) -> Unit,
+    onUpdateLyricsAnchor: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val renderer = remember { AuraFlowRenderer() }
     var frameTick by remember { mutableLongStateOf(0L) }
     var lastDeltaSec by remember { mutableFloatStateOf(0.016f) }
-    var dragAccum by remember { mutableFloatStateOf(0f) }
+
+    var dragX by remember { mutableFloatStateOf(0f) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    var draggingLyrics by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         var prevNanos = 0L
@@ -61,16 +67,38 @@ fun LiveWallpaperPreview(
                     }
                 }
             }
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragEnd = {
-                        if (dragAccum > 75f) onSwipeStyle(-1)
-                        else if (dragAccum < -75f) onSwipeStyle(1)
-                        dragAccum = 0f
+            .pointerInput(previewLockscreen, settings.lyricsVerticalAnchor) {
+                detectDragGestures(
+                    onDragStart = { startOffset ->
+                        dragX = 0f
+                        dragY = 0f
+                        val h = size.height.toFloat().coerceAtLeast(1f)
+                        val anchorY = h * settings.lyricsVerticalAnchor
+                        draggingLyrics = previewLockscreen &&
+                            settings.enableLockscreenLyrics &&
+                            abs(startOffset.y - anchorY) <= h * 0.15f
                     },
-                    onDragCancel = { dragAccum = 0f }
-                ) { _, dragAmount ->
-                    dragAccum += dragAmount
+                    onDragEnd = {
+                        if (!draggingLyrics && abs(dragX) > 75f && abs(dragX) > abs(dragY)) {
+                            onSwipeStyle(if (dragX > 0f) -1 else 1)
+                        }
+                        dragX = 0f
+                        dragY = 0f
+                        draggingLyrics = false
+                    },
+                    onDragCancel = {
+                        dragX = 0f
+                        dragY = 0f
+                        draggingLyrics = false
+                    }
+                ) { change, dragAmount ->
+                    change.consume()
+                    dragX += dragAmount.x
+                    dragY += dragAmount.y
+                    if (draggingLyrics && size.height > 0) {
+                        val deltaFraction = dragAmount.y / size.height.toFloat()
+                        onUpdateLyricsAnchor((settings.lyricsVerticalAnchor + deltaFraction).coerceIn(0.28f, 0.84f))
+                    }
                 }
             }
     ) {

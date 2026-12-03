@@ -18,16 +18,20 @@ class LyricsRepository(
     val allProviders: List<LyricsProvider> = listOf(
         BetterLyricsProvider(),
         LrclibProvider(),
+        NetEaseProvider(),
+        KugouProvider(),
         LyricLibProvider()
     )
 
-    suspend fun fetchAndPublish(track: TrackInfo) = withContext(Dispatchers.IO) {
+    suspend fun fetchAndPublish(track: TrackInfo, forceRefresh: Boolean = false) = withContext(Dispatchers.IO) {
         if (!track.isValid) return@withContext
         val key = track.cacheKey
 
-        cacheDb.get(key)?.let { cached ->
-            mediaStore.publishLyrics(key, cached, "Cached (${cached.providerId})")
-            return@withContext
+        if (!forceRefresh) {
+            cacheDb.get(key)?.let { cached ->
+                mediaStore.publishLyrics(key, cached, "Cached (${cached.providerId})")
+                return@withContext
+            }
         }
 
         val settings = settingsRepo.settings.value

@@ -10,10 +10,7 @@ import dev.dhire.auraflow.domain.model.LyricWord
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * Zero-KSP SQLite cache for lyrics (compiles effortlessly on Termux ARM64).
- */
-class LyricsCacheDb(context: Context) : SQLiteOpenHelper(context, "auraflow_lyrics.db", null, 1) {
+class LyricsCacheDb(context: Context) : SQLiteOpenHelper(context, "auraflow_lyrics.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -89,6 +86,7 @@ class LyricsCacheDb(context: Context) : SQLiteOpenHelper(context, "auraflow_lyri
                 put("s", l.startMs)
                 put("e", l.endMs)
                 put("t", l.text)
+                if (!l.secondaryText.isNullOrBlank()) put("sub", l.secondaryText)
                 if (l.words.isNotEmpty()) {
                     val wArr = JSONArray()
                     for (w in l.words) {
@@ -119,7 +117,8 @@ class LyricsCacheDb(context: Context) : SQLiteOpenHelper(context, "auraflow_lyri
                     words.add(LyricWord(wo.optLong("s"), wo.optLong("e"), wo.optString("t")))
                 }
             }
-            out.add(LyricLine(o.optLong("s"), o.optLong("e"), o.optString("t"), words))
+            val sub = o.optString("sub", "").takeIf { it.isNotBlank() }
+            out.add(LyricLine(o.optLong("s"), o.optLong("e"), o.optString("t"), words, sub))
         }
         return out
     }

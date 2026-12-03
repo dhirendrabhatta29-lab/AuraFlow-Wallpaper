@@ -70,7 +70,8 @@ data class LyricLine(
     val startMs: Long,
     val endMs: Long = Long.MAX_VALUE,
     val text: String,
-    val words: List<LyricWord> = emptyList()
+    val words: List<LyricWord> = emptyList(),
+    val secondaryText: String? = null
 ) {
     val hasWordSync: Boolean get() = words.isNotEmpty()
 }
@@ -89,14 +90,16 @@ data class WallpaperSettings(
     val pausedBlurIntensity: Float = 0.78f,        // 0.25f .. 1.0f
     val animationSpeed: Float = 0.85f,             // 0.30f .. 1.6f
     val targetFps: Int = 45,                       // 24 .. 60
-    val useAgslShaders: Boolean = true,            // Android 13+ AGSL GPU shaders
-    val liquidGlassIntensity: Float = 0.72f,       // 0.0f .. 1.0f (refraction + specular bevel)
+    val useAgslShaders: Boolean = true,
+    val liquidGlassIntensity: Float = 0.72f,       // 0.0f .. 1.0f
     val enableLockscreenLyrics: Boolean = true,
     val enableOverlayFallback: Boolean = false,
     val lyricsBackdropDarkness: Float = 0.56f,     // 0.0f .. 0.85f
     val lyricsBackdropSoftness: Float = 0.75f,     // 0.2f .. 1.0f
+    val lyricsVerticalAnchor: Float = 0.68f,       // 0.28f .. 0.84f (center Y fraction)
     val showWordKaraoke: Boolean = true,
-    val enabledProviders: List<String> = listOf("lrclib", "better_lyrics", "lyriclib"),
+    val showRomanization: Boolean = true,
+    val enabledProviders: List<String> = listOf("better_lyrics", "lrclib", "netease", "kugou", "lyriclib"),
     val betterLyricsEndpoint: String = "https://lyrics-api.boidu.dev/getLyrics",
     val customLyricLibEndpoint: String = "https://api.lyrics.ovh/v1"
 )

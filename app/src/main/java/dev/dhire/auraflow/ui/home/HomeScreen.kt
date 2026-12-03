@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Wallpaper
@@ -56,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,11 +67,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.dhire.auraflow.AuraFlowApp
 import dev.dhire.auraflow.domain.model.LyricPayload
 import dev.dhire.auraflow.domain.model.PlaybackSnapshot
 import dev.dhire.auraflow.domain.model.WallpaperSettings
 import dev.dhire.auraflow.domain.model.WallpaperStyle
 import dev.dhire.auraflow.wallpaper.AuraFlowWallpaperService
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
@@ -81,6 +85,8 @@ fun HomeScreen(
     onOpenSettings: () -> Unit
 ) {
     val context = LocalContext.current
+    val app = remember { AuraFlowApp.from(context) }
+    val scope = rememberCoroutineScope()
     var previewLockscreen by remember { mutableStateOf(true) }
 
     Column(
@@ -116,6 +122,21 @@ fun HomeScreen(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (snapshot.track.isValid && !snapshot.isDemo) {
+                    FilledTonalIconButton(
+                        onClick = {
+                            scope.launch {
+                                app.lyricsRepository.fetchAndPublish(snapshot.track, forceRefresh = true)
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Refresh Lyrics"
+                        )
+                    }
+                }
+
                 FilledTonalIconButton(
                     onClick = { previewLockscreen = !previewLockscreen },
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -156,6 +177,9 @@ fun HomeScreen(
                     val cur = list.indexOf(settings.style)
                     val next = list[(cur + dir + list.size) % list.size]
                     onUpdateSettings { it.copy(style = next) }
+                },
+                onUpdateLyricsAnchor = { nextAnchor ->
+                    onUpdateSettings { it.copy(lyricsVerticalAnchor = nextAnchor) }
                 }
             )
 

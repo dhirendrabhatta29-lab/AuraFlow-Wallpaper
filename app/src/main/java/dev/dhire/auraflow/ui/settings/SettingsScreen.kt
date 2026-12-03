@@ -178,6 +178,11 @@ fun SettingsScreen(
                 checked = settings.showWordKaraoke,
                 onChecked = { v -> onUpdateSettings { it.copy(showWordKaraoke = v) } }
             )
+            ToggleRow(
+                title = "Romanization / Translation Line",
+                checked = settings.showRomanization,
+                onChecked = { v -> onUpdateSettings { it.copy(showRomanization = v) } }
+            )
 
             Text("Backdrop Blur Softness (${(settings.lyricsBackdropSoftness * 100).toInt()}%)")
             Slider(
@@ -186,6 +191,19 @@ fun SettingsScreen(
                 valueRange = 0.20f..1.0f
             )
 
+            Text("Vertical Anchor (${(settings.lyricsVerticalAnchor * 100).toInt()}% height)")
+            Slider(
+                value = settings.lyricsVerticalAnchor,
+                onValueChange = { v -> onUpdateSettings { it.copy(lyricsVerticalAnchor = v) } },
+                valueRange = 0.28f..0.84f
+            )
+
+            ProviderToggle(
+                id = "better_lyrics",
+                label = "Better Lyrics (TTML / Word Sync)",
+                enabledList = settings.enabledProviders,
+                onToggle = { updated -> onUpdateSettings { it.copy(enabledProviders = updated) } }
+            )
             ProviderToggle(
                 id = "lrclib",
                 label = "LRCLIB (Synced LRC)",
@@ -193,14 +211,20 @@ fun SettingsScreen(
                 onToggle = { updated -> onUpdateSettings { it.copy(enabledProviders = updated) } }
             )
             ProviderToggle(
-                id = "better_lyrics",
-                label = "Better Lyrics (Word Sync)",
+                id = "netease",
+                label = "NetEase (LRC + Romanization)",
+                enabledList = settings.enabledProviders,
+                onToggle = { updated -> onUpdateSettings { it.copy(enabledProviders = updated) } }
+            )
+            ProviderToggle(
+                id = "kugou",
+                label = "Kugou (Fallback LRC)",
                 enabledList = settings.enabledProviders,
                 onToggle = { updated -> onUpdateSettings { it.copy(enabledProviders = updated) } }
             )
             ProviderToggle(
                 id = "lyriclib",
-                label = "LyricLib / Fallback REST",
+                label = "LyricLib / Custom REST",
                 enabledList = settings.enabledProviders,
                 onToggle = { updated -> onUpdateSettings { it.copy(enabledProviders = updated) } }
             )

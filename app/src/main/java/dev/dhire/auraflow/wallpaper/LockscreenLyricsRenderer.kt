@@ -34,6 +34,11 @@ class LockscreenLyricsRenderer {
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
     }
 
+    private val secondaryTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(190, 210, 220, 255)
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.ITALIC)
+    }
+
     private val backdropPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val blurDrawPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val clipPath = Path()
@@ -61,8 +66,9 @@ class LockscreenLyricsRenderer {
         if (abs(activeIdx - smoothedIndex) < 0.004f) smoothedIndex = activeIdx.toFloat()
 
         val marginX = width * 0.075f
-        val boxTop = height * 0.56f
-        val boxHeight = height * 0.24f
+        val boxHeight = height * 0.25f
+        val anchorCenterY = height * settings.lyricsVerticalAnchor.coerceIn(0.28f, 0.84f)
+        val boxTop = (anchorCenterY - boxHeight * 0.5f).coerceIn(height * 0.14f, height - boxHeight - height * 0.06f)
         val boxBottom = boxTop + boxHeight
         cardRect.set(marginX, boxTop, width - marginX, boxBottom)
         val cornerRadius = min(width, height) * (0.048f + settings.lyricsBackdropSoftness * 0.036f)
@@ -75,9 +81,9 @@ class LockscreenLyricsRenderer {
         canvas.clipPath(clipPath)
 
         val textAreaWidth = (cardRect.width() - width * 0.10f).toInt().coerceAtLeast(100)
-        val baseSize = (min(width, height) * 0.046f).coerceIn(24f, 58f)
+        val baseSize = (min(width, height) * 0.045f).coerceIn(22f, 56f)
         val centerY = cardRect.centerY()
-        val lineSpacing = baseSize * 1.95f
+        val lineSpacing = baseSize * 2.05f
 
         val startRange = (activeIdx - 2).coerceAtLeast(0)
         val endRange = (activeIdx + 2).coerceAtMost(lines.lastIndex)
@@ -101,15 +107,32 @@ class LockscreenLyricsRenderer {
                 .setMaxLines(2)
                 .build()
 
+            val subText = if (isCurrent && settings.showRomanization) line.secondaryText else null
+            val subLayout = if (!subText.isNullOrBlank()) {
+                secondaryTextPaint.textSize = baseSize * 0.62f
+                secondaryTextPaint.alpha = (lineAlpha * 205).toInt().coerceIn(0, 220)
+                StaticLayout.Builder
+                    .obtain(subText, 0, subText.length, secondaryTextPaint, textAreaWidth)
+                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                    .setMaxLines(1)
+                    .build()
+            } else null
+
+            val totalBlockHeight = layout.height + (subLayout?.height?.plus(4) ?: 0)
             canvas.save()
             val drawX = cardRect.centerX() - textAreaWidth / 2f
-            val drawY = yPos - layout.height / 2f
+            val drawY = yPos - totalBlockHeight / 2f
             canvas.translate(drawX, drawY)
 
             if (isCurrent && settings.showWordKaraoke && line.hasWordSync) {
                 drawKaraokeLine(canvas, line, positionMs, textAreaWidth, paint, lineAlpha)
             } else {
                 layout.draw(canvas)
+            }
+
+            if (subLayout != null) {
+                canvas.translate(0f, layout.height + 4f)
+                subLayout.draw(canvas)
             }
             canvas.restore()
         }
@@ -161,7 +184,6 @@ class LockscreenLyricsRenderer {
         val darkness = settings.lyricsBackdropDarkness.coerceIn(0f, 0.85f) * alphaMultiplier
         val glass = settings.liquidGlassIntensity.coerceIn(0f, 1f) * alphaMultiplier
 
-        // 1. Softer radial dark feather behind the lyric block
         val haloRadius = maxOf(rect.width(), rect.height()) * (0.64f + softness * 0.26f)
         backdropPaint.shader = RadialGradient(
             rect.centerX(),
@@ -184,7 +206,6 @@ class LockscreenLyricsRenderer {
         )
         backdropPaint.shader = null
 
-        // 2. Inner frosted blurred glass pill
         canvas.save()
         clipPath.reset()
         clipPath.addRoundRect(rect, cornerRadius, cornerRadius, Path.Direction.CW)
@@ -192,13 +213,11 @@ class LockscreenLyricsRenderer {
 
         if (blurredArt != null && !blurredArt.isRecycled) {
             blurDrawPaint.alpha = (215 * alphaMultiplier).toInt().coerceIn(0, 255)
-            // Slight refractive zoom inside the glass card
             val expand = 18f * glass
             val dst = RectF(-expand, -expand, screenW + expand, screenH + expand)
             canvas.drawBitmap(blurredArt, null, dst, blurDrawPaint)
         }
 
-        // Darker translucent smoked-glass tint
         backdropPaint.shader = LinearGradient(
             rect.left, rect.top, rect.left, rect.bottom,
             intArrayOf(
@@ -212,7 +231,6 @@ class LockscreenLyricsRenderer {
         canvas.drawRect(rect, backdropPaint)
         backdropPaint.shader = null
 
-        // Top specular glass sheen
         if (glass > 0.05f) {
             backdropPaint.shader = LinearGradient(
                 rect.left, rect.top, rect.left, rect.top + rect.height() * 0.38f,
@@ -227,7 +245,6 @@ class LockscreenLyricsRenderer {
             backdropPaint.shader = null
         }
 
-        // Liquid-glass specular bevel border (top-left bright catchlight + bottom-right bounce)
         backdropPaint.style = Paint.Style.STROKE
         backdropPaint.strokeWidth = 2.4f
         backdropPaint.shader = LinearGradient(
