@@ -1,5 +1,6 @@
 package dev.dhire.auraflow.media
 
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -39,10 +40,19 @@ object BikramSambatCalendar {
 
     fun formatToday(nepaliScript: Boolean, dayOffset: Int = 0): String {
         val today = LocalDate.now(nepalZone).plusDays(dayOffset.toLong())
-        var remaining = ChronoUnit.DAYS.between(anchorAd, today).toInt()
-        val dowIdx = (today.dayOfWeek.value - 1).coerceIn(0, 6)
+        return formatLocalDate(today, nepaliScript, includeDayOfWeek = true)
+    }
 
-        if (remaining < 0) return today.toString()
+    fun formatEpochMs(epochMs: Long, nepaliScript: Boolean, dayOffset: Int = 0, includeDayOfWeek: Boolean = false): String {
+        val date = Instant.ofEpochMilli(epochMs).atZone(nepalZone).toLocalDate().plusDays(dayOffset.toLong())
+        return formatLocalDate(date, nepaliScript, includeDayOfWeek)
+    }
+
+    fun formatLocalDate(date: LocalDate, nepaliScript: Boolean, includeDayOfWeek: Boolean): String {
+        var remaining = ChronoUnit.DAYS.between(anchorAd, date).toInt()
+        val dowIdx = (date.dayOfWeek.value - 1).coerceIn(0, 6)
+
+        if (remaining < 0) return date.toString()
 
         var yIdx = 0
         var mIdx = 0
@@ -56,16 +66,20 @@ object BikramSambatCalendar {
                 yIdx++
             }
         }
-        if (yIdx >= bsMonthDays.size) return today.toString()
+        if (yIdx >= bsMonthDays.size) return date.toString()
 
         val bsDay = remaining + 1
         return if (nepaliScript) {
-            "${daysNp[dowIdx]}, ${toDevanagari(bsDay)} ${monthsNp[mIdx]}"
+            val core = "${toDevanagari(bsDay)} ${monthsNp[mIdx]}"
+            if (includeDayOfWeek) "${daysNp[dowIdx]}, $core" else core
         } else {
-            "${daysEn[dowIdx]}, $bsDay ${monthsEn[mIdx]}"
+            val core = "$bsDay ${monthsEn[mIdx]}"
+            if (includeDayOfWeek) "${daysEn[dowIdx]}, $core" else core
         }
     }
 
-    private fun toDevanagari(n: Int): String =
-        n.toString().map { ch -> if (ch in '0'..'9') ('०' + (ch - '0')) else ch }.joinToString("")
+    fun toDevanagariString(input: String): String =
+        input.map { ch -> if (ch in '0'..'9') ('०' + (ch - '0')) else ch }.joinToString("")
+
+    private fun toDevanagari(n: Int): String = toDevanagariString(n.toString())
 }

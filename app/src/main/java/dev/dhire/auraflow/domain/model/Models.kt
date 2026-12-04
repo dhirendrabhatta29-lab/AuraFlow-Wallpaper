@@ -108,32 +108,45 @@ enum class CalendarWidgetStyle(val id: String, val label: String) {
     }
 }
 
-enum class LockscreenClockStyle(val id: String, val label: String) {
-    NONE("none", "Off"),
-    IOS_LIQUID_DEPTH("ios_liquid_depth", "iOS Liquid (Depth)"),
-    IOS_LONG("ios_long", "iOS Long"),
-    COLOROS_BOLD("coloros_bold", "ColorOS Bold"),
-    PIXEL_STACKED("pixel_stacked", "Pixel Stacked"),
-    PIXEL_PILL("pixel_pill", "Pixel Minimal"),
-    KWGT_XOS3("kwgt_xos3", "XOS3 Bitmap"),
-    WORD_CLOCK("word_clock", "Word Clock"),
-    BUBBLE_POP("bubble_pop", "Bubble Pop"),
-    BINARY_MATRIX("binary_matrix", "Binary Matrix"),
-    NEON_OUTLINE("neon_outline", "Neon Outline"),
-    VERTICAL_SPLIT("vertical_split", "Vertical Split"),
-    RETRO_FLIP("retro_flip", "Retro Flip"),
-    DOT_MATRIX("dot_matrix", "Dot Matrix"),
-    GLASS_CAPSULE("glass_capsule", "Glass Capsule"),
-    EDITORIAL_SERIF("editorial_serif", "Editorial Serif"),
-    NOTHING_ANALOG("nothing_analog", "Nothing Analog"),
-    ENDURANCE_RING("endurance_ring", "Endurance Dial"),
-    FIELD_WATCH("field_watch", "Field Watch"),
-    SWISS_RAIL("swiss_rail", "Swiss Rail"),
-    ORBIT_SOLAR("orbit_solar", "Orbit Solar");
+enum class ClockCategory(val label: String) {
+    MODERN("Modern"),
+    EXPRESSIVE("Expressive"),
+    ANALOG("Analog")
+}
+
+enum class LockscreenClockStyle(
+    val id: String,
+    val label: String,
+    val category: ClockCategory,
+    val hasContinuousSeconds: Boolean = false
+) {
+    NONE("none", "Off", ClockCategory.MODERN),
+    IOS_26_GLASS("ios_26_glass", "iOS 26 Glass", ClockCategory.MODERN),
+    IOS_26_TALL("ios_26_tall", "iOS 26 Tall", ClockCategory.MODERN),
+    IOS_DEVANAGARI("ios_devanagari", "Devanagari", ClockCategory.MODERN),
+    IOS_RAILS("ios_rails", "iOS Rails", ClockCategory.MODERN),
+    COLOROS_BOLD("coloros_bold", "ColorOS Bold", ClockCategory.MODERN),
+    PIXEL_STACKED("pixel_stacked", "Pixel Stacked", ClockCategory.MODERN),
+    PIXEL_PILL("pixel_pill", "Pixel Minimal", ClockCategory.MODERN),
+    KWGT_XOS3("kwgt_xos3", "XOS3 Bitmap", ClockCategory.EXPRESSIVE),
+    WORD_CLOCK("word_clock", "Word Clock", ClockCategory.EXPRESSIVE),
+    BUBBLE_POP("bubble_pop", "Bubble Pop", ClockCategory.EXPRESSIVE),
+    BINARY_MATRIX("binary_matrix", "Binary Matrix", ClockCategory.EXPRESSIVE),
+    NEON_OUTLINE("neon_outline", "Neon Outline", ClockCategory.EXPRESSIVE),
+    VERTICAL_SPLIT("vertical_split", "Vertical Split", ClockCategory.EXPRESSIVE),
+    RETRO_FLIP("retro_flip", "Retro Flip", ClockCategory.EXPRESSIVE),
+    DOT_MATRIX("dot_matrix", "Dot Matrix", ClockCategory.EXPRESSIVE),
+    GLASS_CAPSULE("glass_capsule", "Glass Capsule", ClockCategory.EXPRESSIVE),
+    EDITORIAL_SERIF("editorial_serif", "Editorial Serif", ClockCategory.EXPRESSIVE),
+    NOTHING_ANALOG("nothing_analog", "Nothing Analog", ClockCategory.ANALOG, true),
+    ENDURANCE_RING("endurance_ring", "Endurance Dial", ClockCategory.ANALOG, true),
+    FIELD_WATCH("field_watch", "Field Watch", ClockCategory.ANALOG, true),
+    SWISS_RAIL("swiss_rail", "Swiss Rail", ClockCategory.ANALOG, true),
+    ORBIT_SOLAR("orbit_solar", "Orbit Solar", ClockCategory.ANALOG, true);
 
     companion object {
         fun fromId(id: String?): LockscreenClockStyle =
-            entries.firstOrNull { it.id == id } ?: IOS_LIQUID_DEPTH
+            entries.firstOrNull { it.id == id } ?: IOS_26_GLASS
     }
 }
 
@@ -223,7 +236,7 @@ data class WallpaperSettings(
     val pausedBlurIntensity: Float = 0.78f,
     val forceCalmBlur: Boolean = false,
     val animationSpeed: Float = 0.85f,
-    val targetFps: Int = 45,
+    val targetFps: Int = 36,                       // Battery-smart default (24..60)
     val useAgslShaders: Boolean = true,
     val liquidGlassIntensity: Float = 0.72f,
     val enableHdArtworkLookup: Boolean = true,
@@ -247,21 +260,21 @@ data class WallpaperSettings(
     val showWordKaraoke: Boolean = true,
     val showRomanization: Boolean = true,
     // Lockscreen Clock, Bikram Sambat Date, Calendar Event Styles & Stats
-    val lockscreenClockStyle: LockscreenClockStyle = LockscreenClockStyle.IOS_LIQUID_DEPTH,
+    val lockscreenClockStyle: LockscreenClockStyle = LockscreenClockStyle.IOS_26_GLASS,
     val showClockDate: Boolean = true,
     val dateCalendarMode: DateCalendarMode = DateCalendarMode.BS_ENGLISH,
     val bsDayOffset: Int = 0,
     val clockScale: Float = 1.0f,
     val clockAnchorX: Float = 0.50f,
-    val clockAnchorY: Float = 0.24f,
+    val clockAnchorY: Float = 0.28f,
     val enableCalendarWidget: Boolean = true,
     val calendarWidgetStyle: CalendarWidgetStyle = CalendarWidgetStyle.BORDERLESS,
     val calendarAnchorX: Float = 0.50f,
-    val calendarAnchorY: Float = 0.40f,
+    val calendarAnchorY: Float = 0.45f,
     val enableWatchStats: Boolean = false,
     val statsAnchorX: Float = 0.50f,
-    val statsAnchorY: Float = 0.47f,
-    // Rotating Mini Disc (Free X/Y draggable + zero background shade by default)
+    val statsAnchorY: Float = 0.52f,
+    // Rotating Mini Disc
     val enableRotatingDisc: Boolean = true,
     val discStyle: DiscStyle = DiscStyle.SQUIGGLE_BORDER,
     val discAnchorX: Float = 0.17f,

@@ -27,6 +27,7 @@ class LockscreenDataProvider(private val context: Context) : SensorEventListener
     val healthStats: StateFlow<HealthStatsInfo> = _healthStats.asStateFlow()
 
     private var lastCalendarQueryMs = 0L
+    private var lastBatteryQueryMs = 0L
     private var stepBaseline = -1
     private var sensorRegistered = false
 
@@ -36,13 +37,22 @@ class LockscreenDataProvider(private val context: Context) : SensorEventListener
     fun hasActivityPermission(): Boolean =
         context.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
 
-    fun refreshIfNeeded(force: Boolean = false) {
-        val now = System.currentTimeMillis()
-        updateBattery()
-        if (hasActivityPermission() && !sensorRegistered) {
-            registerStepSensor()
+    fun setStepSensorActive(active: Boolean) {
+        if (active && hasActivityPermission()) {
+            if (!sensorRegistered) registerStepSensor()
+        } else if (sensorRegistered) {
+            unregisterStepSensor()
         }
-        if (force || now - lastCalendarQueryMs > 60_000L) {
+    }
+
+    fun refreshIfNeeded(force: Boolean = false, wantCalendar: Boolean = true, wantStats: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (wantStats && (force || now - lastBatteryQueryMs > 30_000L)) {
+            lastBatteryQueryMs = now
+            updateBattery()
+        }
+        setStepSensorActive(wantStats)
+        if (wantCalendar && (force || now - lastCalendarQueryMs > 120_000L)) {
             lastCalendarQueryMs = now
             queryNextCalendarEvent()
         }
@@ -62,9 +72,17 @@ class LockscreenDataProvider(private val context: Context) : SensorEventListener
         runCatching {
             val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return
             val stepSensor = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: return
-            sm.registerListener(this, stepSensor, SensorManager.SENSOR_DELAY_UI)
+            sm.registerListener(this, stepSensor, SensorManager.SENSOR_DELAY_NORMAL)
             sensorRegistered = true
         }
+    }
+
+    private fun unregisterStepSensor() {
+        runCatching {
+            val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+            sm?.unregisterListener(this)
+        }
+        sensorRegistered = false
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
@@ -85,7 +103,7 @@ class LockscreenDataProvider(private val context: Context) : SensorEventListener
         }
         runCatching {
             val now = System.currentTimeMillis()
-            val endWindow = now + TimeUnit.DAYS.toMillis(7)
+            val endWindow = now + TimeUnit.DAYS.toMillis(14)
             val uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
                 .appendPath(now.toString())
                 .appendPath(endWindow.toString())

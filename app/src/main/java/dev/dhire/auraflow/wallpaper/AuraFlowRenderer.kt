@@ -43,12 +43,16 @@ class AuraFlowRenderer(context: Context? = null) {
     private var rippleY = -1f
     private var rippleProgress = 1f
 
+    // Pre-allocated objects to avoid per-frame GC pressure
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val overlayPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val srcRect = Rect()
     private val dstRect = RectF()
     private val clipPath = Path()
+    private val ribbonPath = Path()
+    private val brightnessMatrix = ColorMatrix()
+    private var lastAppliedBrightness = -1f
 
     private val lyricsRenderer = LockscreenLyricsRenderer()
     private val discRenderer = RotatingDiscRenderer()
@@ -63,6 +67,10 @@ class AuraFlowRenderer(context: Context? = null) {
         rippleX = normX.coerceIn(0f, 1f); rippleY = normY.coerceIn(0f, 1f); rippleProgress = 0f
     }
 
+    /**
+     * Returns true ONLY when continuous high-FPS animation is genuinely needed
+     * (active playback, play/pause blur crossfade, or active touch ripple).
+     */
     fun render(
         canvas: Canvas,
         width: Int,
@@ -98,7 +106,7 @@ class AuraFlowRenderer(context: Context? = null) {
                     lyricsRenderer.draw(canvas, w, h, null, lyrics, snapshot.estimatedPositionMs(), settings, dt, 0.65f + 0.35f * playActivityFactor)
                 }
             }
-            return true
+            return effectivePlaying || rippleProgress < 1f
         }
 
         ensureBlurBitmaps(snapshot.artwork, settings.pausedBlurIntensity)
@@ -106,16 +114,18 @@ class AuraFlowRenderer(context: Context? = null) {
         val useAgsl = settings.useAgslShaders && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         val activeStyle = settings.effectiveStyle(isLockscreen)
         val beatBoost = (beatEnergy * 0.25f * playActivityFactor).coerceIn(0f, 0.3f)
-        val isDepthClock = isLockscreen && settings.lockscreenClockStyle == LockscreenClockStyle.IOS_LIQUID_DEPTH
+        val isDepthClock = isLockscreen && settings.lockscreenClockStyle == LockscreenClockStyle.IOS_26_GLASS
         val depthHandledByForegroundCard = isDepthClock && playActivityFactor > 0.01f &&
             (activeStyle == WallpaperStyle.CENTER_ARTWORK_BLUR || activeStyle == WallpaperStyle.EDITORIAL_POSTER)
 
         canvas.drawColor(snapshot.palette.background)
 
         val effB = (b + beatBoost * 0.18f).coerceIn(0.20f, 1.25f)
-        bitmapPaint.colorFilter = ColorMatrixColorFilter(
-            ColorMatrix(floatArrayOf(effB, 0f, 0f, 0f, 0f, 0f, effB, 0f, 0f, 0f, 0f, 0f, effB, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
-        )
+        if (abs(effB - lastAppliedBrightness) > 0.004f) {
+            lastAppliedBrightness = effB
+            brightnessMatrix.setScale(effB, effB, effB, 1f)
+            bitmapPaint.colorFilter = ColorMatrixColorFilter(brightnessMatrix)
+        }
 
         if (playActivityFactor > 0.01f) {
             when (activeStyle) {
@@ -143,11 +153,8 @@ class AuraFlowRenderer(context: Context? = null) {
             }
         }
 
-        bitmapPaint.colorFilter = null
-
         if (rippleProgress < 1f && rippleX >= 0f) drawTouchRipple(canvas, w, h, snapshot.palette.primary)
 
-        // Draw clock on top unless already layered behind the foreground card for Depth Effect
         if (isLockscreen && !depthHandledByForegroundCard) {
             widgetsRenderer?.drawClockOnly(canvas, w, h, snapshot.palette, settings)
         }
@@ -161,7 +168,7 @@ class AuraFlowRenderer(context: Context? = null) {
             }
         }
 
-        return effectivePlaying || playActivityFactor > 0.01f || rippleProgress < 1f || isLockscreen
+        return effectivePlaying || playActivityFactor > 0.01f || rippleProgress < 1f
     }
 
     private fun drawCenterArtIntoBlurStyle(
@@ -177,16 +184,14 @@ class AuraFlowRenderer(context: Context? = null) {
 
         val art = artwork
         val cardSize = min(w, h) * (0.64f + (0.04f * (0.5f + 0.5f * sin(t * 0.55f)) + beatEnergy * 0.03f) * activity)
-        val cx = w * 0.5f; val cy = h * 0.46f; val half = cardSize * 0.5f; val corner = cardSize * 0.15f
+        val cx = w * 0.5f; val cy = h * 0.48f; val half = cardSize * 0.5f; val corner = cardSize * 0.15f
         dstRect.set(cx - half, cy - half, cx + half, cy + half)
 
         if (drawDepthClockBehind) {
-            // 1. Blurred backdrop first, 2. Depth Clock behind album art, 3. Crisp Album Art Card on top!
             if (heavy != null && !heavy.isRecycled) {
                 bitmapPaint.alpha = 255
                 drawCenterCrop(canvas, heavy, w, h, bgScale, bgDx, bgDy, bitmapPaint)
             }
-            bitmapPaint.colorFilter = null
             widgetsRenderer?.drawClockOnly(canvas, w, h, palette, settings)
             if (art != null && !art.isRecycled) {
                 canvas.save()
@@ -215,7 +220,7 @@ class AuraFlowRenderer(context: Context? = null) {
             widgetsRenderer?.drawClockOnly(canvas, w, h, snapshot.palette, settings)
         }
         val art = snapshot.artwork
-        val cardW = w * 0.78f; val left = (w - cardW) * 0.5f; val top = h * 0.28f
+        val cardW = w * 0.78f; val left = (w - cardW) * 0.5f; val top = h * 0.30f
         dstRect.set(left, top, left + cardW, top + cardW)
         if (art != null && !art.isRecycled) {
             canvas.save(); clipPath.reset(); clipPath.addRoundRect(dstRect, 32f, 32f, Path.Direction.CW); canvas.clipPath(clipPath)
@@ -234,18 +239,19 @@ class AuraFlowRenderer(context: Context? = null) {
     private fun drawAuroraRibbonsStyle(canvas: Canvas, w: Float, h: Float, palette: PaletteColors, brightness: Float, activity: Float, beatEnergy: Float) {
         overlayPaint.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(Color.rgb(6, 10, 22), palette.background, Color.rgb(8, 12, 24)), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, w, h, overlayPaint); overlayPaint.shader = null
-        val ribbons = listOf(palette.primary, palette.tertiary, palette.secondary)
-        for ((idx, col) in ribbons.withIndex()) {
+        val ribbons = intArrayOf(palette.primary, palette.tertiary, palette.secondary)
+        for (idx in ribbons.indices) {
+            val col = ribbons[idx]
             val t = phaseSeconds * (0.45f + idx * 0.14f); val baseY = h * (0.24f + idx * 0.19f); val ribbonH = h * (0.26f + beatEnergy * 0.08f)
-            val path = Path(); path.moveTo(0f, baseY + ribbonH)
+            ribbonPath.reset(); ribbonPath.moveTo(0f, baseY + ribbonH)
             for (s in 0..20) {
                 val x = (s / 20f) * w
-                path.lineTo(x, baseY + sin(x * 0.006f + t + idx * 1.4f) * (58f * activity) + cos(x * 0.011f - t * 0.7f) * (28f * activity))
+                ribbonPath.lineTo(x, baseY + sin(x * 0.006f + t + idx * 1.4f) * (58f * activity) + cos(x * 0.011f - t * 0.7f) * (28f * activity))
             }
-            path.lineTo(w, baseY + ribbonH * 1.4f); path.close()
+            ribbonPath.lineTo(w, baseY + ribbonH * 1.4f); ribbonPath.close()
             val alpha = ((125 + beatEnergy * 55) * brightness.coerceAtMost(1f)).toInt().coerceIn(40, 200)
             overlayPaint.shader = LinearGradient(0f, baseY - 60f, 0f, baseY + ribbonH * 1.2f, intArrayOf(Color.argb(alpha, Color.red(col), Color.green(col), Color.blue(col)), Color.TRANSPARENT), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
-            canvas.drawPath(path, overlayPaint); overlayPaint.shader = null
+            canvas.drawPath(ribbonPath, overlayPaint); overlayPaint.shader = null
         }
     }
 

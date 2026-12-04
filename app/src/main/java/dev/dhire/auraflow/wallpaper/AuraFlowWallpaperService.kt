@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
 import android.view.SurfaceHolder
@@ -25,6 +26,9 @@ class AuraFlowWallpaperService : WallpaperService() {
         private val keyguardManager by lazy {
             applicationContext.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         }
+        private val powerManager by lazy {
+            applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        }
         private val renderer by lazy { AuraFlowRenderer(applicationContext) }
         private val handler = Handler(Looper.getMainLooper())
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -39,19 +43,26 @@ class AuraFlowWallpaperService : WallpaperService() {
 
         override fun onCreate(surfaceHolder: SurfaceHolder?) {
             super.onCreate(surfaceHolder)
-            scope.launch { app.mediaStore.playback.collectLatest { syncAudioAndWake() } }
+            scope.launch { app.mediaStore.playback.collectLatest { syncSensorsAndWake() } }
             scope.launch { app.mediaStore.lyrics.collectLatest { wakeLoop() } }
-            scope.launch { app.settingsRepository.settings.collectLatest { syncAudioAndWake() } }
+            scope.launch { app.settingsRepository.settings.collectLatest { syncSensorsAndWake() } }
         }
 
         override fun onVisibilityChanged(visible: Boolean) {
             isVisibleSurface = visible
-            if (visible) app.lockscreenData.refreshIfNeeded()
-            syncAudioAndWake()
+            val s = app.settingsRepository.settings.value
             if (visible) {
+                app.lockscreenData.refreshIfNeeded(
+                    force = false,
+                    wantCalendar = s.enableCalendarWidget,
+                    wantStats = s.enableWatchStats
+                )
                 lastFrameMs = SystemClock.uptimeMillis()
-                wakeLoop()
+                syncSensorsAndWake()
             } else {
+                // Immediately release Visualizer & Step Sensor when screen is off or hidden!
+                app.audioBeatEngine.setActive(false)
+                app.lockscreenData.setStepSensorActive(false)
                 handler.removeCallbacks(frameRunnable)
             }
         }
@@ -63,15 +74,18 @@ class AuraFlowWallpaperService : WallpaperService() {
 
         override fun onDestroy() {
             app.audioBeatEngine.setActive(false)
+            app.lockscreenData.setStepSensorActive(false)
             handler.removeCallbacks(frameRunnable)
             scope.cancel()
             super.onDestroy()
         }
 
-        private fun syncAudioAndWake() {
+        private fun syncSensorsAndWake() {
             val s = app.settingsRepository.settings.value
             val playing = app.mediaStore.playback.value.isPlaying && !s.forceCalmBlur
-            app.audioBeatEngine.setActive(isVisibleSurface && playing && s.enableAudioReactive)
+            val powerSave = powerManager?.isPowerSaveMode == true
+            app.audioBeatEngine.setActive(isVisibleSurface && playing && s.enableAudioReactive && !powerSave)
+            app.lockscreenData.setStepSensorActive(isVisibleSurface && s.enableWatchStats)
             wakeLoop()
         }
 
@@ -93,10 +107,17 @@ class AuraFlowWallpaperService : WallpaperService() {
             val snapshot = app.mediaStore.playback.value
             val lyrics = app.mediaStore.lyrics.value
             val isLockscreen = keyguardManager?.isKeyguardLocked == true || isPreview
+            val powerSave = powerManager?.isPowerSaveMode == true
 
-            if (isLockscreen) app.lockscreenData.refreshIfNeeded()
+            if (isLockscreen) {
+                app.lockscreenData.refreshIfNeeded(
+                    force = false,
+                    wantCalendar = settings.enableCalendarWidget,
+                    wantStats = settings.enableWatchStats
+                )
+            }
 
-            val beatEnergy = app.audioBeatEngine.sampleBeat(
+            val beatEnergy = if (powerSave) 0f else app.audioBeatEngine.sampleBeat(
                 isPlaying = snapshot.isPlaying && !settings.forceCalmBlur,
                 enabled = settings.enableAudioReactive,
                 sensitivity = settings.audioBeatSensitivity,
@@ -104,13 +125,13 @@ class AuraFlowWallpaperService : WallpaperService() {
                 dtSec = dt
             )
 
-            var keepRunning = false
+            var needsContinuousAnimation = false
             val canvas = runCatching { holder.lockHardwareCanvas() }.getOrNull()
                 ?: runCatching { holder.lockCanvas() }.getOrNull()
 
             if (canvas != null) {
                 try {
-                    keepRunning = renderer.render(
+                    needsContinuousAnimation = renderer.render(
                         canvas = canvas,
                         width = canvas.width,
                         height = canvas.height,
@@ -128,11 +149,26 @@ class AuraFlowWallpaperService : WallpaperService() {
                 }
             }
 
-            if (keepRunning && isVisibleSurface) {
-                val frameBudgetMs = (1000L / settings.targetFps.coerceIn(24, 60)).coerceAtLeast(16L)
+            if (!isVisibleSurface) return
+
+            // Smart Battery-Saving Frame Scheduler:
+            // 1. Active music playback / transition -> targetFps (capped to 20fps in Battery Saver)
+            // 2. Paused lockscreen with Analog second hand -> gentle 10fps (100ms)
+            // 3. Paused lockscreen with Digital clock -> ZERO frames until exact next minute boundary!
+            // 4. Paused home screen -> ZERO frames (completely idle!)
+            if (needsContinuousAnimation) {
+                val effectiveFps = if (powerSave) minOf(settings.targetFps, 20) else settings.targetFps.coerceIn(24, 60)
+                val frameBudgetMs = (1000L / effectiveFps).coerceAtLeast(16L)
                 val elapsed = SystemClock.uptimeMillis() - now
-                val delay = (frameBudgetMs - elapsed).coerceAtLeast(4L)
-                handler.postDelayed(frameRunnable, delay)
+                handler.postDelayed(frameRunnable, (frameBudgetMs - elapsed).coerceAtLeast(4L))
+            } else if (isLockscreen && settings.lockscreenClockStyle.id != "none") {
+                if (settings.lockscreenClockStyle.hasContinuousSeconds) {
+                    handler.postDelayed(frameRunnable, 100L) // 10fps smooth analog sweep while paused
+                } else {
+                    val wallNow = System.currentTimeMillis()
+                    val msUntilNextMinute = (60_000L - (wallNow % 60_000L)).coerceIn(250L, 60_000L)
+                    handler.postDelayed(frameRunnable, msUntilNextMinute)
+                }
             }
         }
     }

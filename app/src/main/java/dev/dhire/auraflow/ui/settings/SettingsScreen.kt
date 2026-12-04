@@ -15,6 +15,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,15 +28,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Layers
@@ -69,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import dev.dhire.auraflow.AuraFlowApp
 import dev.dhire.auraflow.domain.model.CalendarEventInfo
 import dev.dhire.auraflow.domain.model.CalendarWidgetStyle
+import dev.dhire.auraflow.domain.model.ClockCategory
 import dev.dhire.auraflow.domain.model.DateCalendarMode
 import dev.dhire.auraflow.domain.model.DiscStyle
 import dev.dhire.auraflow.domain.model.FallbackWallpaperMode
@@ -117,6 +122,7 @@ fun SettingsScreen(
     val app = remember { AuraFlowApp.from(context) }
 
     var section by remember(initialSection) { mutableStateOf(initialSection) }
+    var selectedClockTab by remember { mutableStateOf(settings.lockscreenClockStyle.category) }
     var cachedCount by remember { mutableIntStateOf(app.lyricsRepository.cachedCount()) }
     var hasAudioPerm by remember { mutableStateOf(app.audioBeatEngine.hasAudioPermission()) }
     var hasCalPerm by remember { mutableStateOf(app.lockscreenData.hasCalendarPermission()) }
@@ -124,10 +130,10 @@ fun SettingsScreen(
 
     val audioPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasAudioPerm = it }
     val calPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        hasCalPerm = it; if (it) app.lockscreenData.refreshIfNeeded(force = true)
+        hasCalPerm = it; if (it) app.lockscreenData.refreshIfNeeded(force = true, wantCalendar = true, wantStats = settings.enableWatchStats)
     }
     val actPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        hasActPerm = it; if (it) app.lockscreenData.refreshIfNeeded(force = true)
+        hasActPerm = it; if (it) app.lockscreenData.refreshIfNeeded(force = true, wantCalendar = settings.enableCalendarWidget, wantStats = true)
     }
 
     val fontPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -168,7 +174,6 @@ fun SettingsScreen(
                 Text(section.title, style = MaterialTheme.typography.headlineMedium, color = Color.White)
             }
 
-            // Pinned Compact Live Preview inside visual customization sub-menus!
             val showInlinePreview = section == SettingsSection.CLOCK_WIDGETS ||
                 section == SettingsSection.DISC ||
                 section == SettingsSection.LYRICS ||
@@ -178,7 +183,7 @@ fun SettingsScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(1.22f)
+                        .aspectRatio(1.26f)
                         .clip(RoundedCornerShape(26.dp))
                         .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(26.dp))
                 ) {
@@ -205,7 +210,7 @@ fun SettingsScreen(
             ) { activeSec ->
                 Column(
                     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     when (activeSec) {
                         SettingsSection.HUB -> {
@@ -220,16 +225,132 @@ fun SettingsScreen(
                             ExpressiveGlassTile(Icons.Rounded.Security, "Permissions, QS Tile & Haptics", "Media, Calendar, Audio, Tile Action", settings.enableHaptics, { section = SettingsSection.PERMISSIONS }, Modifier.fillMaxWidth())
                         }
 
+                        // MINIMALIZED, CLUTTER-FREE LOCKSCREEN CLOCK MENU
+                        SettingsSection.CLOCK_WIDGETS -> {
+                            GlassPanel(title = "Clock Style") {
+                                // Clean 3-tab segmented switcher (Modern | Expressive | Analog)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.08f))
+                                        .padding(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    ClockCategory.entries.forEach { cat ->
+                                        val isSel = selectedClockTab == cat
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(CircleShape)
+                                                .background(if (isSel) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                                                .clickable {
+                                                    AuraHaptics.click(view, settings.enableHaptics)
+                                                    selectedClockTab = cat
+                                                }
+                                                .padding(vertical = 8.dp)
+                                        ) {
+                                            Text(
+                                                text = cat.label,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = if (isSel) Color.White else Color.White.copy(alpha = 0.65f)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // Compact single-row horizontal carousel for active category only
+                                val categoryClocks = remember(selectedClockTab) {
+                                    LockscreenClockStyle.entries.filter { it.category == selectedClockTab }
+                                }
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(categoryClocks) { cs ->
+                                        FilterChip(
+                                            selected = settings.lockscreenClockStyle == cs,
+                                            onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(lockscreenClockStyle = cs) } },
+                                            label = { Text(cs.label) }
+                                        )
+                                    }
+                                }
+
+                                TactileExpressiveSlider("Size", settings.clockScale, 0.65f..1.45f, "${(settings.clockScale * 100).toInt()}%", settings.enableHaptics, { v -> onUpdateSettings { it.copy(clockScale = v) } })
+                            }
+
+                            GlassPanel(title = "Date & Calendar") {
+                                ToggleRow("Show Date", settings.showClockDate, settings.enableHaptics) { v -> onUpdateSettings { it.copy(showClockDate = v) } }
+                                if (settings.showClockDate) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        DateCalendarMode.entries.forEach { dm ->
+                                            FilterChip(
+                                                selected = settings.dateCalendarMode == dm,
+                                                onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(dateCalendarMode = dm) } },
+                                                label = { Text(dm.label) }
+                                            )
+                                        }
+                                    }
+                                    if (settings.dateCalendarMode != DateCalendarMode.GREGORIAN) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Text("BS Day Offset", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(0.85f))
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                listOf(-1, 0, 1).forEach { off ->
+                                                    val lbl = if (off > 0) "+$off" else "$off"
+                                                    FilterChip(
+                                                        selected = settings.bsDayOffset == off,
+                                                        onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(bsDayOffset = off) } },
+                                                        label = { Text(lbl) }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                ToggleRow("Upcoming Event", settings.enableCalendarWidget, settings.enableHaptics) { v ->
+                                    if (v && !hasCalPerm) calPermLauncher.launch(Manifest.permission.READ_CALENDAR)
+                                    onUpdateSettings { it.copy(enableCalendarWidget = v) }
+                                }
+                                if (settings.enableCalendarWidget) {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(CalendarWidgetStyle.entries) { st ->
+                                            FilterChip(
+                                                selected = settings.calendarWidgetStyle == st,
+                                                onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(calendarWidgetStyle = st) } },
+                                                label = { Text(st.label) }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                ToggleRow("Steps & Battery", settings.enableWatchStats, settings.enableHaptics) { v ->
+                                    if (v && !hasActPerm) actPermLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                                    onUpdateSettings { it.copy(enableWatchStats = v) }
+                                }
+
+                                FilledTonalButton(
+                                    onClick = {
+                                        AuraHaptics.click(view, settings.enableHaptics)
+                                        onUpdateSettings {
+                                            it.copy(
+                                                clockAnchorX = 0.50f, clockAnchorY = 0.28f,
+                                                calendarAnchorX = 0.50f, calendarAnchorY = 0.45f,
+                                                statsAnchorX = 0.50f, statsAnchorY = 0.52f,
+                                                lyricsAnchorX = 0.50f, lyricsVerticalAnchor = 0.74f,
+                                                discAnchorX = 0.17f, discAnchorY = 0.84f
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Reset Positions") }
+                            }
+                        }
+
                         SettingsSection.APPEARANCE -> {
                             GlassPanel(title = "Living Art & Offline Fallback") {
                                 Text("Living Art Generator", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(0.7f))
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     LivingArtMode.entries.forEach { mode ->
-                                        FilterChip(
-                                            selected = settings.livingArtMode == mode,
-                                            onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(livingArtMode = mode) } },
-                                            label = { Text(mode.label) }
-                                        )
+                                        FilterChip(selected = settings.livingArtMode == mode, onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(livingArtMode = mode) } }, label = { Text(mode.label) })
                                     }
                                 }
                                 TactileExpressiveSlider("Pattern Density", settings.livingArtDensity, 0.2f..1.0f, "${(settings.livingArtDensity * 100).toInt()}%", settings.enableHaptics, { v -> onUpdateSettings { it.copy(livingArtDensity = v) } })
@@ -237,17 +358,13 @@ fun SettingsScreen(
                                 Text("Offline / Blank Cover Fallback", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(0.7f))
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     FallbackWallpaperMode.entries.forEach { fb ->
-                                        FilterChip(
-                                            selected = settings.fallbackMode == fb,
-                                            onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(fallbackMode = fb) } },
-                                            label = { Text(fb.label) }
-                                        )
+                                        FilterChip(selected = settings.fallbackMode == fb, onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(fallbackMode = fb) } }, label = { Text(fb.label) })
                                     }
                                 }
                                 ToggleRow("Preview Offline Fallback", settings.forceFallbackPreview, settings.enableHaptics) { v -> onUpdateSettings { it.copy(forceFallbackPreview = v) } }
                             }
 
-                            GlassPanel(title = "Shaders, HD Covers & Audio Beat") {
+                            GlassPanel(title = "Shaders, HD Covers & Battery") {
                                 ToggleRow("Independent Lockscreen Style", settings.separateLockscreenStyle, settings.enableHaptics) { v -> onUpdateSettings { it.copy(separateLockscreenStyle = v) } }
                                 ToggleRow("Auto HD Cover Lookup", settings.enableHdArtworkLookup, settings.enableHaptics) { v -> onUpdateSettings { it.copy(enableHdArtworkLookup = v) } }
                                 ToggleRow("Audio-Reactive Beat Pulse", settings.enableAudioReactive, settings.enableHaptics) { v -> onUpdateSettings { it.copy(enableAudioReactive = v) } }
@@ -260,22 +377,17 @@ fun SettingsScreen(
                                 TactileExpressiveSlider("Liquid Glass Refraction", settings.liquidGlassIntensity, 0f..1f, "${(settings.liquidGlassIntensity * 100).toInt()}%", settings.enableHaptics, { v -> onUpdateSettings { it.copy(liquidGlassIntensity = v) } })
                                 TactileExpressiveSlider("Paused Blur Intensity", settings.pausedBlurIntensity, 0.25f..1f, "${(settings.pausedBlurIntensity * 100).toInt()}%", settings.enableHaptics, { v -> onUpdateSettings { it.copy(pausedBlurIntensity = v) } })
                                 TactileExpressiveSlider("Animation Tempo", settings.animationSpeed, 0.3f..1.6f, String.format("%.2fx", settings.animationSpeed), settings.enableHaptics, { v -> onUpdateSettings { it.copy(animationSpeed = v) } })
-                                TactileExpressiveSlider("Frame Rate Cap", settings.targetFps.toFloat(), 24f..60f, "${settings.targetFps} FPS", settings.enableHaptics, { v -> onUpdateSettings { it.copy(targetFps = v.toInt()) } }, steps = 2)
+                                TactileExpressiveSlider("Frame Rate Cap (Lower = More Battery)", settings.targetFps.toFloat(), 24f..60f, "${settings.targetFps} FPS", settings.enableHaptics, { v -> onUpdateSettings { it.copy(targetFps = v.toInt()) } }, steps = 2)
                             }
                         }
 
                         SettingsSection.DISC -> {
-                            GlassPanel(title = "Rotating Mini Artwork (Drag on preview to move)") {
+                            GlassPanel(title = "Rotating Mini Artwork (Drag on preview)") {
                                 ToggleRow("Enable Rotating Disc", settings.enableRotatingDisc, settings.enableHaptics) { v -> onUpdateSettings { it.copy(enableRotatingDisc = v) } }
                                 if (settings.enableRotatingDisc) {
-                                    Text("Disc Animation Style", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(0.7f))
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         DiscStyle.entries.forEach { st ->
-                                            FilterChip(
-                                                selected = settings.discStyle == st,
-                                                onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(discStyle = st) } },
-                                                label = { Text(st.label) }
-                                            )
+                                            FilterChip(selected = settings.discStyle == st, onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(discStyle = st) } }, label = { Text(st.label) })
                                         }
                                     }
                                     TactileExpressiveSlider("Disc Size", settings.discSizeScale, 0.7f..1.4f, "${(settings.discSizeScale * 100).toInt()}%", settings.enableHaptics, { v -> onUpdateSettings { it.copy(discSizeScale = v) } })
@@ -344,81 +456,11 @@ fun SettingsScreen(
                             }
                         }
 
-                        SettingsSection.CLOCK_WIDGETS -> {
-                            GlassPanel(title = "20 Lockscreen Clock Styles (Drag directly on preview)") {
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    LockscreenClockStyle.entries.forEach { cs ->
-                                        FilterChip(
-                                            selected = settings.lockscreenClockStyle == cs,
-                                            onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(lockscreenClockStyle = cs) } },
-                                            label = { Text(cs.label) }
-                                        )
-                                    }
-                                }
-                                TactileExpressiveSlider("Clock Size", settings.clockScale, 0.65f..1.45f, "${(settings.clockScale * 100).toInt()}%", settings.enableHaptics, { v -> onUpdateSettings { it.copy(clockScale = v) } })
-                            }
-
-                            GlassPanel(title = "Date & Bikram Sambat (BS)") {
-                                ToggleRow("Show Date & Day", settings.showClockDate, settings.enableHaptics) { v -> onUpdateSettings { it.copy(showClockDate = v) } }
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    DateCalendarMode.entries.forEach { dm ->
-                                        FilterChip(
-                                            selected = settings.dateCalendarMode == dm,
-                                            onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(dateCalendarMode = dm) } },
-                                            label = { Text(dm.label) }
-                                        )
-                                    }
-                                }
-                                if (settings.dateCalendarMode != DateCalendarMode.GREGORIAN) {
-                                    val offSign = if (settings.bsDayOffset > 0) "+" else ""
-                                    TactileExpressiveSlider("BS Day Calibration", settings.bsDayOffset.toFloat(), -1f..1f, "${offSign}${settings.bsDayOffset} day", settings.enableHaptics, { v -> onUpdateSettings { it.copy(bsDayOffset = v.toInt()) } }, steps = 1)
-                                }
-                            }
-
-                            GlassPanel(title = "Upcoming Calendar Event & Watch-Face Stats") {
-                                ToggleRow("Upcoming Calendar Event", settings.enableCalendarWidget, settings.enableHaptics) { v ->
-                                    if (v && !hasCalPerm) calPermLauncher.launch(Manifest.permission.READ_CALENDAR)
-                                    onUpdateSettings { it.copy(enableCalendarWidget = v) }
-                                }
-                                if (settings.enableCalendarWidget) {
-                                    Text("Event Display Style", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(0.7f))
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        CalendarWidgetStyle.entries.forEach { st ->
-                                            FilterChip(
-                                                selected = settings.calendarWidgetStyle == st,
-                                                onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(calendarWidgetStyle = st) } },
-                                                label = { Text(st.label) }
-                                            )
-                                        }
-                                    }
-                                }
-                                ToggleRow("Steps & Battery Pill", settings.enableWatchStats, settings.enableHaptics) { v ->
-                                    if (v && !hasActPerm) actPermLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
-                                    onUpdateSettings { it.copy(enableWatchStats = v) }
-                                }
-                                FilledTonalButton(
-                                    onClick = {
-                                        AuraHaptics.click(view, settings.enableHaptics)
-                                        onUpdateSettings {
-                                            it.copy(
-                                                clockAnchorX = 0.50f, clockAnchorY = 0.24f,
-                                                calendarAnchorX = 0.50f, calendarAnchorY = 0.40f,
-                                                statsAnchorX = 0.50f, statsAnchorY = 0.47f,
-                                                lyricsAnchorX = 0.50f, lyricsVerticalAnchor = 0.74f,
-                                                discAnchorX = 0.17f, discAnchorY = 0.84f
-                                            )
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Reset All Positions") }
-                            }
-                        }
-
                         SettingsSection.PERMISSIONS -> {
                             GlassPanel(title = "Permissions") {
                                 PermRow("Media Session Access", "Album art, playback & lyrics sync", Icons.Rounded.NotificationsActive) { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
                                 PermRow("Calendar Access", if (hasCalPerm) "Granted — showing next event" else "Tap to grant READ_CALENDAR", Icons.Rounded.CalendarMonth) { calPermLauncher.launch(Manifest.permission.READ_CALENDAR) }
-                                PermRow("Activity / Step Sensor", if (hasActPerm) "Granted — step counter active" else "Tap to grant ACTIVITY_RECOGNITION", Icons.Rounded.DirectionsWalk) { actPermLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION) }
+                                PermRow("Activity / Step Sensor", if (hasActPerm) "Granted — step counter active" else "Tap to grant ACTIVITY_RECOGNITION", Icons.AutoMirrored.Rounded.DirectionsWalk) { actPermLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION) }
                                 PermRow("Audio Visualizer", if (hasAudioPerm) "Granted — live bass beat sync" else "Optional — uses groove fallback", Icons.Rounded.GraphicEq) { audioPermLauncher.launch(Manifest.permission.RECORD_AUDIO) }
                             }
                             GlassPanel(title = "System & Tactile Feel") {
