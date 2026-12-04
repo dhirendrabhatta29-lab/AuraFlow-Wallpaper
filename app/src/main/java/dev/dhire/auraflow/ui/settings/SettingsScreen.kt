@@ -280,12 +280,12 @@ fun SettingsScreen(
                             GlassPanel(title = "Date & Calendar") {
                                 ToggleRow("Show Date", settings.showClockDate, settings.enableHaptics) { v -> onUpdateSettings { it.copy(showClockDate = v) } }
                                 if (settings.showClockDate) {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        DateCalendarMode.entries.forEach { dm ->
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(DateCalendarMode.entries) { dm ->
                                             FilterChip(
                                                 selected = settings.dateCalendarMode == dm,
                                                 onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(dateCalendarMode = dm) } },
-                                                label = { Text(dm.label) }
+                                                label = { Text(dm.label, maxLines = 1, softWrap = false) }
                                             )
                                         }
                                     }
@@ -348,17 +348,17 @@ fun SettingsScreen(
                         SettingsSection.APPEARANCE -> {
                             GlassPanel(title = "Living Art & Offline Fallback") {
                                 Text("Living Art Generator", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(0.7f))
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    LivingArtMode.entries.forEach { mode ->
-                                        FilterChip(selected = settings.livingArtMode == mode, onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(livingArtMode = mode) } }, label = { Text(mode.label) })
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(LivingArtMode.entries) { mode ->
+                                        FilterChip(selected = settings.livingArtMode == mode, onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(livingArtMode = mode) } }, label = { Text(mode.label, maxLines = 1, softWrap = false) })
                                     }
                                 }
                                 TactileExpressiveSlider("Pattern Density", settings.livingArtDensity, 0.2f..1.0f, "${(settings.livingArtDensity * 100).toInt()}%", settings.enableHaptics, { v -> onUpdateSettings { it.copy(livingArtDensity = v) } })
 
                                 Text("Offline / Blank Cover Fallback", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(0.7f))
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    FallbackWallpaperMode.entries.forEach { fb ->
-                                        FilterChip(selected = settings.fallbackMode == fb, onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(fallbackMode = fb) } }, label = { Text(fb.label) })
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(FallbackWallpaperMode.entries) { fb ->
+                                        FilterChip(selected = settings.fallbackMode == fb, onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(fallbackMode = fb) } }, label = { Text(fb.label, maxLines = 1, softWrap = false) })
                                     }
                                 }
                                 ToggleRow("Preview Offline Fallback", settings.forceFallbackPreview, settings.enableHaptics) { v -> onUpdateSettings { it.copy(forceFallbackPreview = v) } }
@@ -385,9 +385,9 @@ fun SettingsScreen(
                             GlassPanel(title = "Rotating Mini Artwork (Drag on preview)") {
                                 ToggleRow("Enable Rotating Disc", settings.enableRotatingDisc, settings.enableHaptics) { v -> onUpdateSettings { it.copy(enableRotatingDisc = v) } }
                                 if (settings.enableRotatingDisc) {
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        DiscStyle.entries.forEach { st ->
-                                            FilterChip(selected = settings.discStyle == st, onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(discStyle = st) } }, label = { Text(st.label) })
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(DiscStyle.entries) { st ->
+                                            FilterChip(selected = settings.discStyle == st, onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(discStyle = st) } }, label = { Text(st.label, maxLines = 1, softWrap = false) })
                                         }
                                     }
                                     TactileExpressiveSlider("Disc Size", settings.discSizeScale, 0.7f..1.4f, "${(settings.discSizeScale * 100).toInt()}%", settings.enableHaptics, { v -> onUpdateSettings { it.copy(discSizeScale = v) } })
@@ -424,9 +424,9 @@ fun SettingsScreen(
                                 }
 
                                 TactileExpressiveSlider("Font Size", settings.lyricsFontSizeScale, 0.70f..1.45f, "${(settings.lyricsFontSizeScale * 100).toInt()}%", settings.enableHaptics, { v -> onUpdateSettings { it.copy(lyricsFontSizeScale = v) } })
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    LyricFontWeight.entries.forEach { w ->
-                                        FilterChip(selected = settings.lyricsFontWeight == w, onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(lyricsFontWeight = w) } }, label = { Text(w.label) })
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(LyricFontWeight.entries) { w ->
+                                        FilterChip(selected = settings.lyricsFontWeight == w, onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(lyricsFontWeight = w) } }, label = { Text(w.label, maxLines = 1, softWrap = false) })
                                     }
                                 }
                                 val sign = if (settings.lyricsOffsetMs > 0) "+" else ""
@@ -466,9 +466,9 @@ fun SettingsScreen(
                             GlassPanel(title = "System & Tactile Feel") {
                                 ToggleRow("Tactile Haptic Feedback", settings.enableHaptics, settings.enableHaptics) { v -> onUpdateSettings { it.copy(enableHaptics = v) } }
                                 Text("Quick Settings Tile Tap Action", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(0.7f))
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    QsTileAction.entries.forEach { action ->
-                                        FilterChip(selected = settings.qsTileAction == action, onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(qsTileAction = action) } }, label = { Text(action.label) })
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(QsTileAction.entries) { action ->
+                                        FilterChip(selected = settings.qsTileAction == action, onClick = { AuraHaptics.click(view, settings.enableHaptics); onUpdateSettings { it.copy(qsTileAction = action) } }, label = { Text(action.label, maxLines = 1, softWrap = false) })
                                     }
                                 }
                                 ToggleRow("OEM Lockscreen Overlay", settings.enableOverlayFallback, settings.enableHaptics) { enabled ->

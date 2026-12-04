@@ -585,8 +585,7 @@ class LockscreenWidgetsRenderer(private val context: Context) {
             }
         }
 
-        val timePart = if (event.isAllDay) "All day" else eventTimeFmt.format(Date(event.startTimeMs))
-        return "$dayLabel · $timePart"
+        return if (event.isAllDay) dayLabel else "$dayLabel · ${eventTimeFmt.format(Date(event.startTimeMs))}"
     }
 
     private fun drawCalendarWidget(
