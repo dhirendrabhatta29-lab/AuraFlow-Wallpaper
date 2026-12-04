@@ -1,7 +1,11 @@
 package dev.dhire.auraflow.wallpaper
 
 import android.app.KeyguardManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -34,6 +38,8 @@ class AuraFlowWallpaperService : WallpaperService() {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
         private var isVisibleSurface = false
+        private var isUnlockedSinceScreenOn = false
+        private var lastRenderedLockscreen = false
         private var lastFrameMs = SystemClock.uptimeMillis()
         private var phaseClock = 0f
 
@@ -41,8 +47,66 @@ class AuraFlowWallpaperService : WallpaperService() {
             override fun run() { drawFrame() }
         }
 
+        /**
+         * Ultra-lightweight boolean check (zero GPU/CPU rendering) that runs ONLY
+         * while the screen is awake on the lockscreen. Detects keyguard dismissal
+         * ~250-350ms earlier than the async ACTION_USER_PRESENT broadcast so the
+         * lockscreen clock clears before the home screen finishes revealing.
+         */
+        private val keyguardPollRunnable = object : Runnable {
+            override fun run() {
+                if (!isVisibleSurface || isPreview || !lastRenderedLockscreen) return
+                val stillLocked = keyguardManager?.isKeyguardLocked == true
+                if (!stillLocked) {
+                    isUnlockedSinceScreenOn = true
+                    handler.removeCallbacks(frameRunnable)
+                    drawFrame() // Synchronous immediate redraw on main thread
+                } else {
+                    handler.postDelayed(this, 60L)
+                }
+            }
+        }
+
+        private val keyguardReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    Intent.ACTION_USER_PRESENT -> {
+                        isUnlockedSinceScreenOn = true
+                        handler.removeCallbacks(keyguardPollRunnable)
+                        if (isVisibleSurface) {
+                            handler.removeCallbacks(frameRunnable)
+                            drawFrame()
+                        }
+                    }
+                    Intent.ACTION_SCREEN_OFF -> {
+                        isUnlockedSinceScreenOn = false
+                        handler.removeCallbacks(keyguardPollRunnable)
+                    }
+                    Intent.ACTION_SCREEN_ON -> {
+                        if (keyguardManager?.isKeyguardLocked == true) {
+                            isUnlockedSinceScreenOn = false
+                        }
+                        wakeLoop()
+                    }
+                }
+            }
+        }
+
         override fun onCreate(surfaceHolder: SurfaceHolder?) {
             super.onCreate(surfaceHolder)
+            isUnlockedSinceScreenOn = keyguardManager?.isKeyguardLocked != true
+
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                applicationContext.registerReceiver(keyguardReceiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                applicationContext.registerReceiver(keyguardReceiver, filter)
+            }
+
             scope.launch { app.mediaStore.playback.collectLatest { syncSensorsAndWake() } }
             scope.launch { app.mediaStore.lyrics.collectLatest { wakeLoop() } }
             scope.launch { app.settingsRepository.settings.collectLatest { syncSensorsAndWake() } }
@@ -52,6 +116,9 @@ class AuraFlowWallpaperService : WallpaperService() {
             isVisibleSurface = visible
             val s = app.settingsRepository.settings.value
             if (visible) {
+                if (keyguardManager?.isKeyguardLocked == false) {
+                    isUnlockedSinceScreenOn = true
+                }
                 app.lockscreenData.refreshIfNeeded(
                     force = false,
                     wantCalendar = s.enableCalendarWidget,
@@ -60,10 +127,34 @@ class AuraFlowWallpaperService : WallpaperService() {
                 lastFrameMs = SystemClock.uptimeMillis()
                 syncSensorsAndWake()
             } else {
-                // Immediately release Visualizer & Step Sensor when screen is off or hidden!
                 app.audioBeatEngine.setActive(false)
                 app.lockscreenData.setStepSensorActive(false)
                 handler.removeCallbacks(frameRunnable)
+                handler.removeCallbacks(keyguardPollRunnable)
+            }
+        }
+
+        override fun onZoomChanged(zoom: Float) {
+            super.onZoomChanged(zoom)
+            if (lastRenderedLockscreen && !isPreview && keyguardManager?.isKeyguardLocked == false) {
+                isUnlockedSinceScreenOn = true
+                handler.removeCallbacks(keyguardPollRunnable)
+                handler.removeCallbacks(frameRunnable)
+                drawFrame()
+            }
+        }
+
+        override fun onOffsetsChanged(
+            xOffset: Float, yOffset: Float,
+            xOffsetStep: Float, yOffsetStep: Float,
+            xPixelOffset: Int, yPixelOffset: Int
+        ) {
+            super.onOffsetsChanged(xOffset, yOffset, xOffsetStep, yOffsetStep, xPixelOffset, yPixelOffset)
+            if (lastRenderedLockscreen && !isPreview && keyguardManager?.isKeyguardLocked == false) {
+                isUnlockedSinceScreenOn = true
+                handler.removeCallbacks(keyguardPollRunnable)
+                handler.removeCallbacks(frameRunnable)
+                drawFrame()
             }
         }
 
@@ -73,9 +164,11 @@ class AuraFlowWallpaperService : WallpaperService() {
         }
 
         override fun onDestroy() {
+            runCatching { applicationContext.unregisterReceiver(keyguardReceiver) }
             app.audioBeatEngine.setActive(false)
             app.lockscreenData.setStepSensorActive(false)
             handler.removeCallbacks(frameRunnable)
+            handler.removeCallbacks(keyguardPollRunnable)
             scope.cancel()
             super.onDestroy()
         }
@@ -106,8 +199,15 @@ class AuraFlowWallpaperService : WallpaperService() {
             val settings = app.settingsRepository.settings.value
             val snapshot = app.mediaStore.playback.value
             val lyrics = app.mediaStore.lyrics.value
-            val isLockscreen = keyguardManager?.isKeyguardLocked == true || isPreview
+            val isLockscreen = if (isPreview) true else (!isUnlockedSinceScreenOn && keyguardManager?.isKeyguardLocked == true)
+            lastRenderedLockscreen = isLockscreen
             val powerSave = powerManager?.isPowerSaveMode == true
+
+            // Keep 60ms lightweight unlock watch armed ONLY while actively displaying the lockscreen
+            handler.removeCallbacks(keyguardPollRunnable)
+            if (isLockscreen && !isPreview) {
+                handler.postDelayed(keyguardPollRunnable, 60L)
+            }
 
             if (isLockscreen) {
                 app.lockscreenData.refreshIfNeeded(
@@ -151,11 +251,6 @@ class AuraFlowWallpaperService : WallpaperService() {
 
             if (!isVisibleSurface) return
 
-            // Smart Battery-Saving Frame Scheduler:
-            // 1. Active music playback / transition -> targetFps (capped to 20fps in Battery Saver)
-            // 2. Paused lockscreen with Analog second hand -> gentle 10fps (100ms)
-            // 3. Paused lockscreen with Digital clock -> ZERO frames until exact next minute boundary!
-            // 4. Paused home screen -> ZERO frames (completely idle!)
             if (needsContinuousAnimation) {
                 val effectiveFps = if (powerSave) minOf(settings.targetFps, 20) else settings.targetFps.coerceIn(24, 60)
                 val frameBudgetMs = (1000L / effectiveFps).coerceAtLeast(16L)
@@ -163,7 +258,7 @@ class AuraFlowWallpaperService : WallpaperService() {
                 handler.postDelayed(frameRunnable, (frameBudgetMs - elapsed).coerceAtLeast(4L))
             } else if (isLockscreen && settings.lockscreenClockStyle.id != "none") {
                 if (settings.lockscreenClockStyle.hasContinuousSeconds) {
-                    handler.postDelayed(frameRunnable, 100L) // 10fps smooth analog sweep while paused
+                    handler.postDelayed(frameRunnable, 100L)
                 } else {
                     val wallNow = System.currentTimeMillis()
                     val msUntilNextMinute = (60_000L - (wallNow % 60_000L)).coerceIn(250L, 60_000L)

@@ -31,6 +31,13 @@ class FallbackWallpaperRenderer {
         timeSec: Float,
         brightness: Float
     ) {
+        // Always clear hardware swapchain buffer & reset Paint state (prevents uninitialized GPU static)
+        canvas.drawColor(Color.BLACK)
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.alpha = 255
+        strokePaint.shader = null
+        strokePaint.alpha = 255
         when (mode) {
             FallbackWallpaperMode.TIME_OF_DAY_SKY -> drawTimeOfDaySky(canvas, w, h, timeSec, brightness)
             FallbackWallpaperMode.EXPRESSIVE_MESH -> drawExpressiveMesh(canvas, w, h, timeSec, brightness)
@@ -78,6 +85,7 @@ class FallbackWallpaperRenderer {
             )
         }
 
+        paint.alpha = 255
         paint.shader = LinearGradient(
             0f, 0f, 0f, h * 0.88f,
             skyColors.map { scaleColor(it, b) }.toIntArray(),

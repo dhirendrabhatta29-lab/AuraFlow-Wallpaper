@@ -96,6 +96,9 @@ class AuraFlowRenderer(context: Context? = null) {
         if (rippleProgress < 1f) rippleProgress = (rippleProgress + dt * 1.65f).coerceAtMost(1f)
         phaseSeconds += dt * settings.animationSpeed * (0.08f + 0.92f * playActivityFactor)
 
+        // Clear recycled lockHardwareCanvas() buffer with opaque pixels before drawing any layer
+        canvas.drawColor(Color.BLACK)
+
         val useFallback = settings.forceFallbackPreview || snapshot.artwork == null || snapshot.artwork.isRecycled
         if (useFallback) {
             fallbackRenderer.draw(canvas, w, h, settings.fallbackMode, phaseSeconds, b)
