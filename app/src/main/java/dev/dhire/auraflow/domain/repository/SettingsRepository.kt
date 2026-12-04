@@ -1,6 +1,10 @@
 package dev.dhire.auraflow.domain.repository
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import dev.dhire.auraflow.domain.model.CalendarWidgetStyle
 import dev.dhire.auraflow.domain.model.DateCalendarMode
 import dev.dhire.auraflow.domain.model.DiscStyle
@@ -17,9 +21,24 @@ import kotlinx.coroutines.flow.asStateFlow
 
 class SettingsRepository(context: Context) {
 
-    private val prefs = context.getSharedPreferences("auraflow_settings", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("auraflow_settings", Context.MODE_PRIVATE)
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<WallpaperSettings> = _settings.asStateFlow()
+
+    init {
+        val filter = IntentFilter(ACTION_SETTINGS_SYNC)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                _settings.value = load()
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            appContext.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            appContext.registerReceiver(receiver, filter)
+        }
+    }
 
     private fun load(): WallpaperSettings {
         val defaultCsv = "better_lyrics,lrclib,netease,kugou,lyriclib"
@@ -149,6 +168,11 @@ class SettingsRepository(context: Context) {
             .putString("enabled_providers", next.enabledProviders.joinToString(","))
             .putString("better_lyrics_url", next.betterLyricsEndpoint)
             .putString("lyriclib_url", next.customLyricLibEndpoint)
-            .apply()
+            .commit()
+        appContext.sendBroadcast(Intent(ACTION_SETTINGS_SYNC).setPackage(appContext.packageName))
+    }
+
+    companion object {
+        const val ACTION_SETTINGS_SYNC = "dev.dhire.auraflow.ACTION_SETTINGS_SYNC"
     }
 }

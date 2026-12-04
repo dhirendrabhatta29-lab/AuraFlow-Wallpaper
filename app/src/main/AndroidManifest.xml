@@ -35,11 +35,13 @@
             </intent-filter>
         </activity>
 
+        <!-- Isolated Live Wallpaper Process (survives Recents swipe-away on One UI) -->
         <service
             android:name=".wallpaper.AuraFlowWallpaperService"
             android:exported="true"
             android:label="@string/wallpaper_label"
-            android:permission="android.permission.BIND_WALLPAPER">
+            android:permission="android.permission.BIND_WALLPAPER"
+            android:process=":wallpaper">
             <intent-filter>
                 <action android:name="android.service.wallpaper.WallpaperService" />
             </intent-filter>
@@ -48,6 +50,7 @@
                 android:resource="@xml/auraflow_wallpaper" />
         </service>
 
+        <!-- Active / Last Media Session Listener (System-bound process) -->
         <service
             android:name=".media.MediaTrackerService"
             android:exported="true"
@@ -58,6 +61,7 @@
             </intent-filter>
         </service>
 
+        <!-- Quick Settings Tile -->
         <service
             android:name=".qs.AuraFlowTileService"
             android:exported="true"
@@ -69,6 +73,7 @@
             </intent-filter>
         </service>
 
+        <!-- Optional Lockscreen Lyrics Overlay for OEM lockscreens -->
         <service
             android:name=".wallpaper.LockscreenLyricsOverlayService"
             android:exported="false"

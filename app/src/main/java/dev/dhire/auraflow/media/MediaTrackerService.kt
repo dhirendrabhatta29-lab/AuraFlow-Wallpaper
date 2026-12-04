@@ -42,11 +42,23 @@ class MediaTrackerService : NotificationListenerService() {
         }
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        attachSessionListener()
+    }
+
     override fun onListenerConnected() {
         super.onListenerConnected()
-        mediaSessionManager = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
+        attachSessionListener()
+    }
+
+    private fun attachSessionListener() {
+        if (mediaSessionManager == null) {
+            mediaSessionManager = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
+        }
         val component = ComponentName(this, MediaTrackerService::class.java)
         runCatching {
+            mediaSessionManager?.removeOnActiveSessionsChangedListener(sessionListener)
             mediaSessionManager?.addOnActiveSessionsChangedListener(sessionListener, component)
             refreshSessions()
         }.onFailure {
