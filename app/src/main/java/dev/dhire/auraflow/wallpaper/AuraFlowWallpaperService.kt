@@ -237,7 +237,10 @@ class AuraFlowWallpaperService : WallpaperService() {
                         height = canvas.height,
                         snapshot = snapshot,
                         lyrics = lyrics,
-                        settings = settings,
+                        // The offline fallback toggle is for the in-app preview only.
+                        // Applying it to the live service can replace the real wallpaper
+                        // with the Time-of-Day fallback scene.
+                        settings = if (isPreview) settings else settings.copy(forceFallbackPreview = false),
                         isLockscreen = isLockscreen,
                         dtSeconds = dt,
                         beatEnergy = beatEnergy,
