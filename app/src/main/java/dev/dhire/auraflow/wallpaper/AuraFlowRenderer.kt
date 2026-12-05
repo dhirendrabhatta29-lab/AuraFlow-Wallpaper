@@ -112,7 +112,11 @@ class AuraFlowRenderer(context: Context? = null) {
             return effectivePlaying || rippleProgress < 1f
         }
 
-        ensureBlurBitmaps(snapshot.artwork, settings.pausedBlurIntensity)
+        // Show the first lock-screen frame before creating reduced blur copies.
+        // Synchronous blur generation can delay the clock when the wallpaper process
+        // starts cold; the follow-up frame prepares the copies and redraws normally.
+        val blurDeferred = isLockscreen && softBlurredArtwork == null
+        if (!blurDeferred) ensureBlurBitmaps(snapshot.artwork, settings.pausedBlurIntensity)
 
         val useAgsl = settings.useAgslShaders && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         val activeStyle = settings.effectiveStyle(isLockscreen)
@@ -171,7 +175,7 @@ class AuraFlowRenderer(context: Context? = null) {
             }
         }
 
-        return effectivePlaying || playActivityFactor > 0.01f || rippleProgress < 1f
+        return effectivePlaying || playActivityFactor > 0.01f || rippleProgress < 1f || blurDeferred
     }
 
     private fun drawCenterArtIntoBlurStyle(
