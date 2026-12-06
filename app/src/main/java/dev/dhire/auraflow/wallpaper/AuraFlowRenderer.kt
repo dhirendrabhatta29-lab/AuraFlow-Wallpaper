@@ -112,9 +112,9 @@ class AuraFlowRenderer(context: Context? = null) {
             return effectivePlaying || rippleProgress < 1f
         }
 
-        // Show the first lock-screen frame before creating reduced blur copies.
-        // Synchronous blur generation can delay the clock when the wallpaper process
-        // starts cold; the follow-up frame prepares the copies and redraws normally.
+        // Show the first lock-screen frame before creating the reduced blur copies.
+        // Blur generation is synchronous and can otherwise delay the clock on a cold
+        // wallpaper process. The normal frame loop prepares them immediately after.
         val blurDeferred = isLockscreen && softBlurredArtwork == null
         if (!blurDeferred) ensureBlurBitmaps(snapshot.artwork, settings.pausedBlurIntensity)
 

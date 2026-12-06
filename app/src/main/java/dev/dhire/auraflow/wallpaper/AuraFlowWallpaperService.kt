@@ -86,7 +86,12 @@ class AuraFlowWallpaperService : WallpaperService() {
                         if (keyguardManager?.isKeyguardLocked == true) {
                             isUnlockedSinceScreenOn = false
                         }
-                        wakeLoop()
+                        if (isVisibleSurface) {
+                            handler.removeCallbacks(frameRunnable)
+                            drawFrame()
+                        } else {
+                            wakeLoop()
+                        }
                     }
                 }
             }
@@ -116,7 +121,10 @@ class AuraFlowWallpaperService : WallpaperService() {
             isVisibleSurface = visible
             val s = app.settingsRepository.settings.value
             if (visible) {
-                if (keyguardManager?.isKeyguardLocked == false) {
+                val locked = keyguardManager?.isKeyguardLocked
+                if (locked == true) {
+                    isUnlockedSinceScreenOn = false
+                } else if (locked == false) {
                     isUnlockedSinceScreenOn = true
                 }
                 app.lockscreenData.refreshIfNeeded(
@@ -125,7 +133,7 @@ class AuraFlowWallpaperService : WallpaperService() {
                     wantStats = s.enableWatchStats
                 )
                 lastFrameMs = SystemClock.uptimeMillis()
-                syncSensorsAndWake()
+                syncSensorsAndWake(immediate = true)
             } else {
                 app.audioBeatEngine.setActive(false)
                 app.lockscreenData.setStepSensorActive(false)
@@ -173,13 +181,18 @@ class AuraFlowWallpaperService : WallpaperService() {
             super.onDestroy()
         }
 
-        private fun syncSensorsAndWake() {
+        private fun syncSensorsAndWake(immediate: Boolean = false) {
             val s = app.settingsRepository.settings.value
             val playing = app.mediaStore.playback.value.isPlaying && !s.forceCalmBlur
             val powerSave = powerManager?.isPowerSaveMode == true
             app.audioBeatEngine.setActive(isVisibleSurface && playing && s.enableAudioReactive && !powerSave)
             app.lockscreenData.setStepSensorActive(isVisibleSurface && s.enableWatchStats)
-            wakeLoop()
+            if (immediate && isVisibleSurface) {
+                handler.removeCallbacks(frameRunnable)
+                drawFrame()
+            } else {
+                wakeLoop()
+            }
         }
 
         private fun wakeLoop() {
@@ -237,10 +250,7 @@ class AuraFlowWallpaperService : WallpaperService() {
                         height = canvas.height,
                         snapshot = snapshot,
                         lyrics = lyrics,
-                        // The offline fallback toggle is for the in-app preview only.
-                        // Applying it to the live service can replace the real wallpaper
-                        // with the Time-of-Day fallback scene.
-                        settings = if (isPreview) settings else settings.copy(forceFallbackPreview = false),
+                        settings = settings,
                         isLockscreen = isLockscreen,
                         dtSeconds = dt,
                         beatEnergy = beatEnergy,

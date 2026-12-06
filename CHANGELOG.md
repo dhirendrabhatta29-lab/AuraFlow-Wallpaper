@@ -2,16 +2,6 @@
 
 All notable changes to **AuraFlow Wallpaper** are documented in this file.
 
-## [v1.0.4] — Wallpaper output and date rendering
-### Fixed
-- Keep the in-app offline fallback preview from replacing the real live wallpaper.
-- Cache the formatted lock-screen date until the date or calendar settings change.
-
-## [v1.0.3] — Wallpaper reliability
-### Fixed
-- Draw the lock-screen clock on the first wallpaper frame before synchronously generating blurred artwork copies.
-- Keep the system-bound live wallpaper service running when its app task is removed from Recents.
-
 ---
 
 ## [v1.0.0] — Stable Release

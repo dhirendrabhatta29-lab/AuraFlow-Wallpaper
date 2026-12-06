@@ -44,6 +44,7 @@ class MediaStateStore(private val appContext: Context) {
     private var lastFetchedKey: String = ""
     private var lastHdAttemptKey: String = ""
     private var lastLoadedArtLastModified: Long = if (artworkFile.exists()) artworkFile.lastModified() else 0L
+    private var lastLoadedArtSize: Long = if (artworkFile.exists()) artworkFile.length() else 0L
 
     init {
         val filter = IntentFilter(ACTION_MEDIA_SYNC)
@@ -244,8 +245,16 @@ class MediaStateStore(private val appContext: Context) {
     private fun reloadPlaybackFromDisk() {
         val current = _playback.value
         val artMod = if (artworkFile.exists()) artworkFile.lastModified() else 0L
-        val art = if (artMod > 0L && (artMod != lastLoadedArtLastModified || current.artwork == null)) {
+        val artSize = if (artworkFile.exists()) artworkFile.length() else 0L
+        val needsArtReload = artMod > 0L && (
+            artMod != lastLoadedArtLastModified ||
+                artSize != lastLoadedArtSize ||
+                current.artwork == null ||
+                current.artwork.isRecycled
+            )
+        val art = if (needsArtReload) {
             lastLoadedArtLastModified = artMod
+            lastLoadedArtSize = artSize
             runCatching { BitmapFactory.decodeFile(artworkFile.absolutePath) }.getOrNull() ?: current.artwork
         } else {
             current.artwork

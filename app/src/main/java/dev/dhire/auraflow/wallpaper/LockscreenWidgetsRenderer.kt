@@ -49,8 +49,6 @@ class LockscreenWidgetsRenderer(private val context: Context) {
     private val gregorianFmt = SimpleDateFormat("EEE, d MMM", Locale.getDefault())
     private val shortGregFmt = SimpleDateFormat("d MMM", Locale.getDefault())
     private val eventTimeFmt = SimpleDateFormat("h:mm a", Locale.getDefault())
-    private var cachedDateKey: String = ""
-    private var cachedDateText: String = ""
 
     private val xos3Digits: Map<Char, Bitmap> by lazy {
         val map = mutableMapOf<Char, Bitmap>()
@@ -549,16 +547,11 @@ class LockscreenWidgetsRenderer(private val context: Context) {
     }
 
     private fun drawDateLine(canvas: Canvas, cx: Float, y: Float, size: Float, cal: Calendar, settings: WallpaperSettings) {
-        val dateKey = "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.DAY_OF_YEAR)}:${settings.dateCalendarMode}:${settings.bsDayOffset}"
-        if (dateKey != cachedDateKey) {
-            cachedDateText = when (settings.dateCalendarMode) {
-                DateCalendarMode.BS_ENGLISH -> BikramSambatCalendar.formatToday(nepaliScript = false, dayOffset = settings.bsDayOffset)
-                DateCalendarMode.BS_NEPALI -> BikramSambatCalendar.formatToday(nepaliScript = true, dayOffset = settings.bsDayOffset)
-                DateCalendarMode.GREGORIAN -> gregorianFmt.format(cal.time)
-            }
-            cachedDateKey = dateKey
+        val dateText = when (settings.dateCalendarMode) {
+            DateCalendarMode.BS_ENGLISH -> BikramSambatCalendar.formatToday(nepaliScript = false, dayOffset = settings.bsDayOffset)
+            DateCalendarMode.BS_NEPALI -> BikramSambatCalendar.formatToday(nepaliScript = true, dayOffset = settings.bsDayOffset)
+            DateCalendarMode.GREGORIAN -> gregorianFmt.format(cal.time)
         }
-        val dateText = cachedDateText
         subPaint.color = Color.argb(232, 248, 250, 255); subPaint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         subPaint.textSize = size; subPaint.textAlign = Paint.Align.CENTER
         subPaint.setShadowLayer(10f, 0f, 2f, Color.argb(120, 0, 0, 0))
